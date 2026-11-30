@@ -1,4 +1,5 @@
 from django.http import HttpResponse
+from django.db import transaction
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -28,15 +29,23 @@ class InvoiceView(
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if self.action == 'update_status':
+            queryset = queryset.select_for_update()
         if self.request.user.role == User.ProfileType.BUSINESS:
             return queryset
         return queryset.filter(customer=self.request.user)
 
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def update_status(self, request, pk=None):
         if request.user.role != User.ProfileType.BUSINESS:
             raise PermissionDenied()
         invoice = self.get_object()
+        if invoice.paypal_order_id and not invoice.is_finalized:
+            return Response(
+                {"error": "Complete PayPal checkout to finalize this invoice."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         new_status = request.data.get("invoice_status")
 

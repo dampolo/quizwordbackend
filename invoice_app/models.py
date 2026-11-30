@@ -47,6 +47,7 @@ class PaymentStatus(models.TextChoices):
 class Invoice(models.Model):
 
     invoice_number = models.CharField(max_length=50, unique=True)
+    paypal_order_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
     invoice_type = models.CharField(
         max_length=20,

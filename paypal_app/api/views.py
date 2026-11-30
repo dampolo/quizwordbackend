@@ -9,10 +9,9 @@ from rest_framework.response import Response
 
 from auth_app.models import User
 from company_app.models import Company
-from invoice_app.models import PaymentMethod, PaymentStatus, ServiceCatalog, Tax
+from invoice_app.models import Invoice, PaymentMethod, PaymentStatus, ServiceCatalog, Tax
 from invoice_app.services import create_invoice, invoice_amounts
 from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError
-from paypal_app.models import PayPalOrder
 
 from .serializer import CaptureOrderSerializer, CreateOrderSerializer
 
@@ -24,8 +23,8 @@ def get_invoice_issuer():
     return business
 
 
-def verify_payment(payment, order):
-    if payment.get('id') != order.order_id:
+def verify_payment(payment, invoice):
+    if payment.get('id') != invoice.paypal_order_id:
         raise PayPalError()
     if payment.get('status') != 'COMPLETED':
         raise ValidationError('Payment not completed.')
@@ -44,7 +43,7 @@ def verify_payment(payment, order):
     except (IndexError, KeyError, TypeError, InvalidOperation) as exc:
         raise PayPalError() from exc
 
-    if not paid_amount.is_finite() or paid_amount != order.gross_amount or currency != PAYPAL_CURRENCY:
+    if not paid_amount.is_finite() or paid_amount != invoice.gross_amount or currency != PAYPAL_CURRENCY:
         raise PayPalError('Captured amount or currency does not match the order.')
 
 
@@ -64,7 +63,9 @@ class CreateOrderView(views.APIView):
         tax = Tax.objects.first()
         if tax is None:
             raise ValidationError('Configure the invoice tax before accepting PayPal payments.')
-        get_invoice_issuer()
+        business = get_invoice_issuer()
+        tax_percentage = tax.percent if tax.active else Decimal('0.00')
+        amounts = invoice_amounts(catalog.amount, tax_percentage)
 
         response = PayPalClient().create_order(catalog.amount)
         order_id = response.get('id')
@@ -72,12 +73,14 @@ class CreateOrderView(views.APIView):
         if not order_data.is_valid():
             raise PayPalError()
 
-        PayPalOrder.objects.create(
-            order_id=order_data.validated_data['orderID'],
+        create_invoice(
+            business=business,
+            paypal_order_id=order_data.validated_data['orderID'],
             customer=request.user,
             abo_choice=plan,
-            gross_amount=catalog.amount,
-            tax_percentage=tax.percent if tax.active else Decimal('0.00'),
+            payment_method=PaymentMethod.PAYPAL,
+            invoice_status=PaymentStatus.PENDING,
+            **amounts,
         )
         return Response({'orderID': order_id})
 
@@ -90,34 +93,28 @@ class CaptureOrderView(views.APIView):
         serializer = CaptureOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        order = get_object_or_404(
-            PayPalOrder.objects.select_for_update(),
-            order_id=serializer.validated_data['orderID'],
+        order_id = serializer.validated_data['orderID']
+        invoice = get_object_or_404(
+            Invoice.objects.select_for_update(),
+            paypal_order_id=order_id,
             customer=request.user,
         )
-        if order.invoice_id is not None:
-            return Response({'status': 'success', 'invoice_id': order.invoice_id})
+        if invoice.is_finalized:
+            return Response({'status': 'success', 'invoice_id': invoice.pk})
 
-        business = get_invoice_issuer()
         client = PayPalClient()
-        payment = client.get_order(order.order_id)
-        if payment.get('id') == order.order_id and payment.get('status') == 'APPROVED':
-            payment = client.capture_order(order.order_id)
-        verify_payment(payment, order)
+        payment = client.get_order(order_id)
+        if payment.get('id') == order_id and payment.get('status') == 'APPROVED':
+            payment = client.capture_order(order_id)
+        verify_payment(payment, invoice)
 
         issued_at = timezone.now()
-        invoice = create_invoice(
-            business=business,
-            customer=request.user,
-            abo_choice=order.abo_choice,
-            payment_method=PaymentMethod.PAYPAL,
-            invoice_status=PaymentStatus.PAID,
-            issue_date=issued_at,
-            due_date=issued_at,
-            paid_at=issued_at,
-            is_finalized=True,
-            **invoice_amounts(order.gross_amount, order.tax_percentage),
-        )
-        order.invoice = invoice
-        order.save(update_fields=['invoice'])
+        invoice.invoice_status = PaymentStatus.PAID
+        invoice.issue_date = issued_at
+        invoice.due_date = issued_at
+        invoice.paid_at = issued_at
+        invoice.is_finalized = True
+        invoice.save(update_fields=[
+            'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'updated_at',
+        ])
         return Response({'status': 'success', 'invoice_id': invoice.pk})
