@@ -1,6 +1,3 @@
-import os
-
-from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
@@ -12,13 +9,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
-from auth_app.models import User
-from company_app.models import Company
-from invoice_app.models import (Invoice, PaymentStatus,
-                                ServiceCatalog, Tax)
+from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax
 
-from .serializer import (InvoiceSerializer,
-                         ServiceCatalogSerializer, TaxSerializer)
+from .serializer import InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer
 
 
 class InvoiceView(

@@ -6,11 +6,11 @@ from rest_framework import serializers
 from auth_app.models import User
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import Invoice, ServiceCatalog, Tax
+from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
-    abo_choice = serializers.ChoiceField(choices=Invoice._meta.get_field('abo_choice').choices)
+    abo_choice = serializers.ChoiceField(choices=AboChoice.choices)
     customer = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.filter(role=User.ProfileType.CUSTOMER),
         write_only=True,
@@ -101,16 +101,16 @@ class InvoiceSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 'Bitte zuerst die Steuerdaten hinterlegen.')
         tax_percentage = tax.percent if tax.active else Decimal('0.00')
-        gross_price = catalog.amount
-        net_amount = (gross_price / (Decimal('1') + tax_percentage / Decimal('100'))).quantize(
+        gross_amount = catalog.amount
+        net_amount = (gross_amount / (Decimal('1') + tax_percentage / Decimal('100'))).quantize(
             Decimal('0.01'), rounding=ROUND_HALF_UP,
         )
         attrs.update(
             base_net_amount=net_amount,
             net_amount=net_amount,
             tax_percentage=tax_percentage,
-            tax_amount=gross_price - net_amount,
-            gross_amount=gross_price,
+            tax_amount=gross_amount - net_amount,
+            gross_amount=gross_amount,
         )
         return attrs
 
