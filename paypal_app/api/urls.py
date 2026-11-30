@@ -1,9 +1,9 @@
 from django.urls import path
-from . import views
-from paypal_app.api import views
+
+from .views import CaptureOrderView, CreateOrderView
+
 
 urlpatterns = [
-    path("paypal/create-order/", views.CreateOrderView.as_view()),
-    path("paypal/capture-order/", views.CaptureOrderView.as_view()),
-
+    path('paypal/create-order/', CreateOrderView.as_view(), name='paypal-create-order'),
+    path('paypal/capture-order/', CaptureOrderView.as_view(), name='paypal-capture-order'),
 ]

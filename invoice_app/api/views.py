@@ -4,11 +4,13 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import mixins, permissions, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
+from auth_app.models import User
 from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax
 
 from .serializer import InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer
@@ -22,9 +24,18 @@ class InvoiceView(
 ):
     queryset = Invoice.objects.all()
     serializer_class = InvoiceSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.user.role == User.ProfileType.BUSINESS:
+            return queryset
+        return queryset.filter(customer=self.request.user)
 
     @action(detail=True, methods=['post'])
     def update_status(self, request, pk=None):
+        if request.user.role != User.ProfileType.BUSINESS:
+            raise PermissionDenied()
         invoice = self.get_object()
 
         new_status = request.data.get("invoice_status")
@@ -50,7 +61,7 @@ class InvoiceView(
             status=status.HTTP_200_OK
         )
 
-    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny] )
+    @action(detail=True, methods=['get'])
     def preview(self, request, pk=None):
         invoice = self.get_object()
 
@@ -58,7 +69,7 @@ class InvoiceView(
             "invoice": invoice
         })
 
-    @action(detail=True, methods=['get'], permission_classes=[permissions.AllowAny])
+    @action(detail=True, methods=['get'])
     def pdf(self, request, pk='None'):
         invoice = self.get_object()
 

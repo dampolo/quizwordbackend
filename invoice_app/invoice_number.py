@@ -20,7 +20,7 @@ class GenerateInvoiceNumber:
         # Example: "#000123" → 123
         last_invoice = (
             Invoice.objects
-            .annotate(num=Cast(Substr('invoice_number', 3), IntegerField()))
+            .annotate(num=Cast(Substr('invoice_number', 2), IntegerField()))
             .aggregate(max_num=Max('num'))['max_num']
         )
 

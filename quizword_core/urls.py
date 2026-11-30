@@ -29,6 +29,7 @@ urlpatterns = [
     path('api/', include('support_app.api.urls')),
     path('api/', include('translation_app.api.urls')),
     path('api/', include('invoice_app.api.urls')),
+    path('api/', include('paypal_app.api.urls')),
 
     # Google
     path("api/accounts/", include("allauth.urls")),

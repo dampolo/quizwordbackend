@@ -37,6 +37,11 @@ SECRET_KEY = env("SECRET_KEY")
 # Google API Translate
 GOOGLE_TRANSLATE_API_KEY = os.environ["GOOGLE_TRANSLATE_API_KEY"]
 
+# PAYPAL
+PAYPAL_CLIENT_ID = env('PAYPAL_CLIENT_ID', default='')
+PAYPAL_CLIENT_SECRET = env('PAYPAL_CLIENT_SECRET', default='')
+PAYPAL_BASE_URL = env.bool('PAYPAL_BASE_URL', default=False)
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)
 
