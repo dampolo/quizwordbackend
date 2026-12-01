@@ -3,7 +3,9 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import permissions, views
+from rest_framework.permissions import IsAuthenticated#
+from rest_framework.views import APIView
+
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
@@ -47,24 +49,33 @@ def verify_payment(payment, invoice):
         raise PayPalError('Captured amount or currency does not match the order.')
 
 
-class CreateOrderView(views.APIView):
-    permission_classes = [permissions.IsAuthenticated]
+class CreateOrderView(APIView):
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         if request.user.role != User.ProfileType.CUSTOMER:
             raise PermissionDenied('Only customers can place orders.')
 
         serializer = CreateOrderSerializer(data=request.data)
+
         serializer.is_valid(raise_exception=True)
+        
         plan = serializer.validated_data['abo_choice']
+        
         catalog = get_object_or_404(ServiceCatalog, abo_choice=plan)
+        
         if catalog.amount <= 0:
             raise ValidationError('PayPal requires a positive amount.')
+        
         tax = Tax.objects.first()
+        
         if tax is None:
             raise ValidationError('Configure the invoice tax before accepting PayPal payments.')
+        
         business = get_invoice_issuer()
+        
         tax_percentage = tax.percent if tax.active else Decimal('0.00')
+        
         amounts = invoice_amounts(catalog.amount, tax_percentage)
 
         response = PayPalClient().create_order(catalog.amount)
@@ -84,9 +95,9 @@ class CreateOrderView(views.APIView):
         )
         return Response({'orderID': order_id})
 
-
-class CaptureOrderView(views.APIView):
-    permission_classes = [permissions.IsAuthenticated]
+# Finaly step
+class CaptureOrderView(APIView):
+    permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def post(self, request):
