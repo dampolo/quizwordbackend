@@ -113,7 +113,7 @@ class QuizSubmitAPIView(APIView):
                 language=target_language
             )
             print("Direction: ", direction)
-            
+
             if direction == QuizAttempt.Direction.FORWARD:
                 question_word = source_word
                 correct_answer = target_word.word
@@ -355,8 +355,9 @@ class MultipleChoiceQuizView(APIView):
             concept__user=request.user,
             language_id=answer_language_id,
         ).count()
+        
 
-        if word_count < 10:
+        if word_count < 50:
             return Response (
                 {
                     "detail": "Du hast leider zu wenig Wörter"
