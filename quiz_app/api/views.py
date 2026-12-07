@@ -113,11 +113,14 @@ class QuizSubmitAPIView(APIView):
             target_word = concept.translations.get(
                 language=target_language
             )
+            print("Direction: ", direction)
 
             if direction == QuizAttempt.Direction.FORWARD:
+                question_word = source_word
                 correct_answer = target_word.word
                 rank_word = target_word
             else:
+                question_word = target_word
                 correct_answer = source_word.word
                 rank_word = source_word
 
@@ -135,7 +138,7 @@ class QuizSubmitAPIView(APIView):
 
             results.append({
                 "word_id": concept.id,
-                "source_word": source_word.word,
+                "source_word": question_word.word,
                 "user_answer": user_answer,
                 "correct_answer": correct_answer,
                 "is_correct": is_correct,
@@ -164,10 +167,10 @@ class UpdateRank:
             word.save(update_fields=["rank"])
         else:
             if is_correct:
-                word.source_rank += 1
+                word.rank += 1
             else:
-                word.source_rank -= 1
-            word.save(update_fields=["source_rank"])
+                word.rank -= 1
+            word.save(update_fields=["rank"])
 
 
 class LastQuizView(APIView):
@@ -343,11 +346,19 @@ class MultipleChoiceQuizView(APIView):
     def get(self, request):
         language_id = request.query_params.get("language")
         quiz_id = request.query_params.get("id")
+        reverse = request.query_params.get("reverse", "").lower() == "true"
+
+        answer_language_id = language_id
+        if reverse and language_id is not None:
+            answer_language_id = request.user.user_languages.native_language_id
 
         word_count = VocabularyWord.objects.filter(
-            concept__user=request.user, language=language_id).count()
+            concept__user=request.user,
+            language_id=answer_language_id,
+        ).count()
+        
 
-        if word_count < 10:
+        if word_count < 50:
             return Response (
                 {
                     "detail": "Du hast leider zu wenig Wörter"
@@ -363,6 +374,7 @@ class MultipleChoiceQuizView(APIView):
             context={
                 "request": request,
                 "language": language_id,
+                "reverse": reverse,
             }
         )
 

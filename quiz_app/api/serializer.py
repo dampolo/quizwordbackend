@@ -137,18 +137,32 @@ class UpdateQuizSerializer(serializers.ModelSerializer):
 
 
 class QuizAnswerSerializer(serializers.ModelSerializer):
-    soure_word = serializers.CharField(source="word.source_word", read_only=True)
+    source_word = serializers.SerializerMethodField()
     class Meta:
         model = QuizAnswer
         fields = [
             "id",
             "attempt",
             "concept",
-            "soure_word",
+            "source_word",
             "user_answer",
             "correct_answer",
             "is_correct",
         ]
+
+    def get_source_word(self, obj):
+        attempt = obj.attempt
+        quiz = attempt.quiz
+        language_id = quiz.native_language_id
+        if attempt.direction == QuizAttempt.Direction.REVERSE:
+            language_id = quiz.target_language_id
+
+        return (
+            obj.concept.translations
+            .filter(language_id=language_id)
+            .values_list("word", flat=True)
+            .first()
+        )
 
 # User can see list of his all quizzes which he did
 class QuizAttemptListSerializer(serializers.ModelSerializer):

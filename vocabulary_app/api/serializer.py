@@ -671,34 +671,34 @@ class VocabularyConceptMultipleChoiceSerializer(serializers.ModelSerializer):
         )
 
     def get_translations(self, obj):
-        user_languages = self.context["request"].user.user_languages
-        language = self.context["language"]
         from django.db.models import Value
 
-
-        if language is None:
+        language_id = self.context["language"]
+        if language_id is None:
             return []
 
-        random_words = VocabularyWord.objects.filter(concept__user=self.context["request"].user,
-                                                    language_id=language).exclude(concept_id=obj.pk).order_by("?")[0:3]
+        user = self.context["request"].user
+        question_language_id = user.user_languages.native_language_id
+        answer_language_id = language_id
+        if self.context.get("reverse", False):
+            question_language_id, answer_language_id = (
+                answer_language_id,
+                question_language_id,
+            )
 
-        translations = obj.translations.filter(
-            language_id__in=[
-                user_languages.native_language_id,
-                language,
-            ]
-        )
+        question_word = obj.translations.filter(language_id=question_language_id).first()
+        correct_word = obj.translations.filter(language_id=answer_language_id).annotate(
+            correct=Value(True),
+        ).first()
+        if question_word is None or correct_word is None:
+            return []
 
-        # Filter by native language so the prompt stays in the user's native language.
-        # The order of language IDs in __in does not determine the order of the results.
-        source_word=translations.filter(language_id=user_languages.native_language_id).first()
+        random_words = VocabularyWord.objects.filter(
+            concept__user=user,
+            language_id=answer_language_id,
+        ).exclude(concept_id=obj.pk).order_by("?")[:3]
 
-        # Filter by target language before marking its translation as the correct answer.
-        target_word = translations.filter(language_id=language).annotate(correct=Value(True)).first()
+        answer_options = [correct_word, *random_words]
+        random.shuffle(answer_options)
 
-        answer_options = [target_word, *random_words]
-        random.shuffle(answer_options)        
-        
-        all_words = [source_word, *answer_options]
-
-        return MultipleChoiceWordSerializer(all_words, many=True).data
+        return MultipleChoiceWordSerializer([question_word, *answer_options], many=True).data
