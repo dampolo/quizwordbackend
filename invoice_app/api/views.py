@@ -6,6 +6,7 @@ from django.utils import timezone
 from rest_framework import mixins, permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -14,10 +15,21 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from auth_app.models import User
 from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
 
-from .serializer import InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
+from .serializer import InvoiceAmountsSerializer, InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
 from django.utils.translation import gettext_lazy as _
 
 from auth_app.permissions import DiscountCodePermission
+
+
+class InvoiceAmountsView(GenericAPIView):
+    serializer_class = InvoiceAmountsSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(serializer.data)
+
 
 class InvoiceView(
     mixins.CreateModelMixin,

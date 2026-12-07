@@ -5,20 +5,47 @@ from rest_framework.exceptions import ValidationError
 
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import Invoice
+from invoice_app.models import Invoice, ServiceCatalog, Tax
 
 
-def invoice_amounts(gross_amount, tax_percentage):
-    net_amount = (gross_amount / (Decimal('1') + tax_percentage / Decimal('100'))).quantize(
+def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal('0.00')):
+    tax_divisor = Decimal('1') + tax_percentage / Decimal('100')
+    base_net_amount = (gross_amount / tax_divisor).quantize(
         Decimal('0.01'), rounding=ROUND_HALF_UP,
     )
+    discount_amount = (gross_amount * discount_percentage / Decimal('100')).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP,
+    )
+    discounted_gross_amount = gross_amount - discount_amount
+    net_amount = (discounted_gross_amount / tax_divisor).quantize(
+        Decimal('0.01'), rounding=ROUND_HALF_UP,
+    )
+
     return {
-        'base_net_amount': net_amount,
+        'base_net_amount': base_net_amount,
         'net_amount': net_amount,
         'tax_percentage': tax_percentage,
-        'tax_amount': gross_amount - net_amount,
-        'gross_amount': gross_amount,
+        'tax_amount': discounted_gross_amount - net_amount,
+        'gross_amount': discounted_gross_amount,
+        'discount_amount': discount_amount,
+        'discount_percentage': discount_percentage,
     }
+
+
+def invoice_amounts_for_plan(abo_choice, *, discount_percentage=Decimal('0.00')):
+    try:
+        catalog = ServiceCatalog.objects.get(abo_choice=abo_choice)
+    except ServiceCatalog.DoesNotExist as exc:
+        raise ValidationError({
+            'abo_choice': 'Bitte zuerst einen Preis fuer diesen Tarif hinterlegen.'
+        }) from exc
+
+    tax = Tax.objects.first()
+    if tax is None:
+        raise ValidationError('Bitte zuerst die Steuerdaten hinterlegen.')
+
+    tax_percentage = tax.percent if tax.active else Decimal('0.00')
+    return invoice_amounts(catalog.amount, tax_percentage, discount_percentage=discount_percentage)
 
 
 @transaction.atomic

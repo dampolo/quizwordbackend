@@ -44,5 +44,5 @@ class InvoiceAdmin(admin.ModelAdmin):
 @admin.register(Tax)
 class TaxAdmin(admin.ModelAdmin):
     list_display = (
-        "name", "percent", "active", "is_finalized", "issue_date"
-    )
+        "name", "percent", "active",
+        )

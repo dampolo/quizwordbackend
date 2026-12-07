@@ -138,7 +138,7 @@ class Invoice(models.Model):
     
     # Discount
     discount_amount = models.DecimalField(
-        decimal_places=2, max_digits=10, default=0)  # €
+        decimal_places=2, max_digits=10, default=0)  # Gross discount in euros
     
     discount_percentage = models.DecimalField(
         decimal_places=2, max_digits=10, default=0)  # %
@@ -147,7 +147,7 @@ class Invoice(models.Model):
     # Copy of the price 
     base_net_amount = models.DecimalField(decimal_places=2, max_digits=10)
 
-    # base_net_amount - discount_amount
+    # Net total after discount
     net_amount = models.DecimalField(decimal_places=2, max_digits=10)
 
     tax_percentage = models.DecimalField(decimal_places=2, max_digits=10)

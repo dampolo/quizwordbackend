@@ -1,7 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import (InvoiceView, ServiceCatalogView,
+from .views import (InvoiceAmountsView, InvoiceView, ServiceCatalogView,
                     TaxAPIView, DiscountCodeViewSet)
 
 router = DefaultRouter()
@@ -10,6 +10,7 @@ router.register(r'service-catalog', ServiceCatalogView, basename='service-catalo
 router.register(r'discount-codes', DiscountCodeViewSet, basename='discount-code')
 
 urlpatterns = [
+    path('invoices/amounts/', InvoiceAmountsView.as_view(), name='invoice-amounts'),
     path('', include(router.urls)),
     path('tax/', TaxAPIView.as_view(), name="tax"),
 ]

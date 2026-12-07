@@ -1,11 +1,39 @@
 from decimal import Decimal
 
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from auth_app.models import User
 from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax, DiscountCode
-from invoice_app.services import create_invoice, invoice_amounts
-from django.utils import timezone
+from invoice_app.services import create_invoice, invoice_amounts_for_plan
+
+
+class InvoiceAmountsSerializer(serializers.Serializer):
+    abo_choice = serializers.ChoiceField(choices=AboChoice.choices, write_only=True)
+    discount_code = serializers.CharField(max_length=50, required=False, write_only=True)
+    tax_percentage = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    tax_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    gross_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    net_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    discount_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    discount_percentage = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+
+    def validate_discount_code(self, code):
+        discount = DiscountCode.objects.filter(code=code, active=True, percent_value__lte=100).first()
+        if discount is None:
+            raise serializers.ValidationError(_('Invalid discount code.'))
+        if discount.expires_at and discount.expires_at < timezone.now():
+            raise serializers.ValidationError(_('Discount code expired.'))
+        return discount
+
+
+    def validate(self, attrs):
+        discount = attrs.get('discount_code')
+        discount_percentage = Decimal(discount.percent_value) if discount else Decimal('0.00')
+        attrs.update(invoice_amounts_for_plan(attrs['abo_choice'], discount_percentage=discount_percentage))
+        return attrs
+
 
 class InvoiceSerializer(serializers.ModelSerializer):
     abo_choice = serializers.ChoiceField(choices=AboChoice.choices)
@@ -88,19 +116,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
-        try:
-            catalog = ServiceCatalog.objects.get(abo_choice=attrs['abo_choice'])
-        except ServiceCatalog.DoesNotExist:
-            raise serializers.ValidationError({
-                'abo_choice': 'Bitte zuerst einen Preis fuer diesen Tarif hinterlegen.'
-            })
-        tax = Tax.objects.first()
-        if tax is None:
-            raise serializers.ValidationError(
-                'Bitte zuerst die Steuerdaten hinterlegen.')
-        tax_percentage = tax.percent if tax.active else Decimal('0.00')
-        gross_amount = catalog.amount
-        attrs.update(invoice_amounts(gross_amount, tax_percentage))
+        attrs.update(invoice_amounts_for_plan(attrs['abo_choice']))
         return attrs
 
 
