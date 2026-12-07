@@ -12,10 +12,12 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from auth_app.models import User
-from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax
+from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
 
-from .serializer import InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer
+from .serializer import InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
+from django.utils.translation import gettext_lazy as _
 
+from auth_app.permissions import DiscountCodePermission
 
 class InvoiceView(
     mixins.CreateModelMixin,
@@ -140,3 +142,28 @@ class TaxAPIView(APIView):
             return Response(serializer.data)
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class DiscountCodeViewSet(ModelViewSet):
+    queryset = DiscountCode.objects.all()
+    serializer_class = DiscountCodeSerializer
+    permission_classes = [DiscountCodePermission]
+
+    @action(detail=False, methods=['post'])
+    def validate_code(self, request):
+
+        code = request.data.get('code')
+        try:
+            discount = DiscountCode.objects.get(code=code, active=True)
+        except DiscountCode.DoesNotExist:
+            return Response(
+                {'message': _('Invalid discount code.')},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        # If the code has an expiration date AND that date is already in the past
+        if discount.expires_at and discount.expires_at < timezone.now():
+            return Response(
+                {'message': _('Discount code expired.')},
+                status=status.HTTP_406_NOT_ACCEPTABLE
+            )
+        serializer = self.get_serializer(discount)
+        return Response(serializer.data)

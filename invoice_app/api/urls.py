@@ -2,11 +2,12 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from .views import (InvoiceView, ServiceCatalogView,
-                    TaxAPIView)
+                    TaxAPIView, DiscountCodeViewSet)
 
 router = DefaultRouter()
 router.register(r'invoices', InvoiceView, basename='invoices')
 router.register(r'service-catalog', ServiceCatalogView, basename='service-catalog')
+router.register(r'discount-codes', DiscountCodeViewSet, basename='discount-code')
 
 urlpatterns = [
     path('', include(router.urls)),

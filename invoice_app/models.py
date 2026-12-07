@@ -216,3 +216,18 @@ class Tax(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.percent}%)"
+
+
+# -------------------------
+# Bonus
+# -------------------------
+class DiscountCode(models.Model):
+    code = models.CharField(max_length=50, unique=True)
+    percent_value = models.PositiveIntegerField(help_text="Rabatt % Wert")
+    active = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.code} ({self.percent_value}%)"

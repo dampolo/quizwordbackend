@@ -3,9 +3,9 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from auth_app.models import User
-from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax
+from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax, DiscountCode
 from invoice_app.services import create_invoice, invoice_amounts
-
+from django.utils import timezone
 
 class InvoiceSerializer(serializers.ModelSerializer):
     abo_choice = serializers.ChoiceField(choices=AboChoice.choices)
@@ -143,3 +143,28 @@ class CustomerInvoiceSerializer(serializers.ModelSerializer):
 
     def get_service_name(self, obj):
         return obj.get_abo_choice_display()
+
+class DiscountCodeSerializer(serializers.ModelSerializer):
+    # is_valid exists only in the API response
+    is_valid = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DiscountCode
+        fields = [
+            'id',
+            'code',
+            'percent_value',
+            'active',
+            'expires_at',
+            'is_valid',
+            'created_at',
+            'updated_at'
+        ]
+        read_only_fields = ['created_at', 'updated_at']
+
+    def get_is_valid(self, obj):
+        if not obj.active:
+            return False
+        if obj.expires_at and obj.expires_at < timezone.now():
+            return False
+        return True
