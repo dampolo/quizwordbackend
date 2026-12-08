@@ -99,3 +99,24 @@ class CompanySerializer(serializers.ModelSerializer):
             if isinstance(value, str) and not value.strip():
                 raise serializers.ValidationError({key: 'This field cannot be empty.'})
         return attrs
+
+    def validate_logo(self, value):
+        max_size = 2 * 1024 * 1024
+
+        if value and value.size > max_size:
+            raise serializers.ValidationError(
+                "Das Bild darf maximal 2 MB groß sein."
+            )
+
+        return value
+
+    def update(self, instance, validated_data):
+        logo_was_provided = "logo" in validated_data
+        old_logo = instance.logo
+
+        instance = super().update(instance, validated_data)
+
+        if (logo_was_provided and old_logo and old_logo.name != instance.logo.name):
+            old_logo.delete(save=False)
+
+        return instance

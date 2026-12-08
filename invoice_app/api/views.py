@@ -18,7 +18,8 @@ from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax, Disc
 from .serializer import InvoiceAmountsSerializer, InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
 from django.utils.translation import gettext_lazy as _
 
-from auth_app.permissions import DiscountCodePermission
+from auth_app.permissions import DiscountCodePermission, TaxPermission, ServiceCatalogPermission
+from django.shortcuts import get_object_or_404
 
 
 class InvoiceAmountsView(GenericAPIView):
@@ -128,19 +129,19 @@ class InvoiceView(
 class ServiceCatalogView(ModelViewSet):
     queryset = ServiceCatalog.objects.all()
     serializer_class = ServiceCatalogSerializer
-    permission_classes = [permissions.IsAdminUser]
+    permission_classes = [ServiceCatalogPermission]
 
 
 
 class TaxAPIView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [TaxPermission]
 
     def get(self, request):
-        tax, created = Tax.objects.get_or_create(pk=1)
+        tax = get_object_or_404(Tax, pk=1)
         serializer = TaxSerializer(tax)
         return Response(serializer.data)
     
-    def patch(self, request):
+    def post(self, request):
         tax, created = Tax.objects.get_or_create(pk=1)
 
         serializer = TaxSerializer (
