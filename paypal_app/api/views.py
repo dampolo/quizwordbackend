@@ -12,13 +12,14 @@ from rest_framework.response import Response
 from auth_app.models import User
 from company_app.models import Company
 from invoice_app.models import Invoice, PaymentMethod, PaymentStatus, ServiceCatalog, Tax
-from invoice_app.services import create_invoice, invoice_amounts
+from invoice_app.services import create_invoice, discount_percentage_for_code, invoice_amounts
 from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError
 
 from .serializer import CaptureOrderSerializer, CreateOrderSerializer
 
 
 def get_invoice_issuer():
+    # Require a business account and company details before creating a PayPal order.
     business = User.objects.filter(role=User.ProfileType.BUSINESS).first()
     if business is None or not Company.objects.exists():
         raise ValidationError('Configure the invoice issuer before accepting PayPal payments.')
@@ -26,6 +27,7 @@ def get_invoice_issuer():
 
 
 def verify_payment(payment, invoice):
+    # Match the completed PayPal capture to the invoice's order ID, amount and currency.
     if payment.get('id') != invoice.paypal_order_id:
         raise PayPalError()
     if payment.get('status') != 'COMPLETED':
@@ -53,32 +55,31 @@ class CreateOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # Create the PayPal order and pending invoice using the same server-calculated total.
         if request.user.role != User.ProfileType.CUSTOMER:
             raise PermissionDenied('Only customers can place orders.')
 
         serializer = CreateOrderSerializer(data=request.data)
-
         serializer.is_valid(raise_exception=True)
-        
-        plan = serializer.validated_data['abo_choice']
-        
+
+        validated_data = serializer.validated_data
+        plan = validated_data['abo_choice']
+        discount_percentage = discount_percentage_for_code(validated_data.get('discount_code'))
+
         catalog = get_object_or_404(ServiceCatalog, abo_choice=plan)
-        
-        if catalog.amount <= 0:
-            raise ValidationError('PayPal requires a positive amount.')
-        
         tax = Tax.objects.first()
-        
         if tax is None:
             raise ValidationError('Configure the invoice tax before accepting PayPal payments.')
-        
-        business = get_invoice_issuer()
-        
-        tax_percentage = tax.percent if tax.active else Decimal('0.00')
-        
-        amounts = invoice_amounts(catalog.amount, tax_percentage)
 
-        response = PayPalClient().create_order(catalog.amount)
+        tax_percentage = tax.percent if tax.active else Decimal('0.00')
+        amounts = invoice_amounts(catalog.amount, tax_percentage, discount_percentage=discount_percentage)
+        gross_amount = amounts['gross_amount']
+        if gross_amount <= 0:
+            raise ValidationError('PayPal requires a positive amount.')
+
+        business = get_invoice_issuer()
+
+        response = PayPalClient().create_order(gross_amount)
         order_id = response.get('id')
         order_data = CaptureOrderSerializer(data={'orderID': order_id})
         if not order_data.is_valid():
@@ -101,6 +102,7 @@ class CaptureOrderView(APIView):
 
     @transaction.atomic
     def post(self, request):
+        # Lock the customer's invoice, then capture or verify payment before finalizing it.
         serializer = CaptureOrderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

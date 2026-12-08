@@ -1,12 +1,9 @@
-from decimal import Decimal
-
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from auth_app.models import User
 from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax, DiscountCode
-from invoice_app.services import create_invoice, invoice_amounts_for_plan
+from invoice_app.services import create_invoice, discount_percentage_for_code, invoice_amounts_for_plan
 
 
 class InvoiceAmountsSerializer(serializers.Serializer):
@@ -19,18 +16,9 @@ class InvoiceAmountsSerializer(serializers.Serializer):
     discount_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     discount_percentage = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
-    def validate_discount_code(self, code):
-        discount = DiscountCode.objects.filter(code=code, active=True, percent_value__lte=100).first()
-        if discount is None:
-            raise serializers.ValidationError(_('Invalid discount code.'))
-        if discount.expires_at and discount.expires_at < timezone.now():
-            raise serializers.ValidationError(_('Discount code expired.'))
-        return discount
-
-
     def validate(self, attrs):
-        discount = attrs.get('discount_code')
-        discount_percentage = Decimal(discount.percent_value) if discount else Decimal('0.00')
+        # Add the calculated totals to the preview after validating its discount code.
+        discount_percentage = discount_percentage_for_code(attrs.get('discount_code'))
         attrs.update(invoice_amounts_for_plan(attrs['abo_choice'], discount_percentage=discount_percentage))
         return attrs
 
@@ -116,11 +104,13 @@ class InvoiceSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+        # Set the invoice totals from the selected plan and configured tax.
         attrs.update(invoice_amounts_for_plan(attrs['abo_choice']))
         return attrs
 
 
     def create(self, validated_data):
+        # Use the signed-in business account as the issuer for the selected customer.
         request = self.context['request']
         current_user = request.user  # BUSINESS
 
@@ -158,6 +148,7 @@ class CustomerInvoiceSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_service_name(self, obj):
+        # Display the plan label from the invoice's stored subscription choice.
         return obj.get_abo_choice_display()
 
 class DiscountCodeSerializer(serializers.ModelSerializer):
@@ -179,6 +170,7 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         read_only_fields = ['created_at', 'updated_at']
 
     def get_is_valid(self, obj):
+        # Report whether the code is active and within its validity period.
         if not obj.active:
             return False
         if obj.expires_at and obj.expires_at < timezone.now():

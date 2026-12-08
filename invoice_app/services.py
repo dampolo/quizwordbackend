@@ -1,14 +1,17 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import Invoice, ServiceCatalog, Tax
+from invoice_app.models import DiscountCode, Invoice, ServiceCatalog, Tax
 
 
 def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal('0.00')):
+    # Apply the discount to the tax-inclusive price, then split the result into net and tax.
     tax_divisor = Decimal('1') + tax_percentage / Decimal('100')
     base_net_amount = (gross_amount / tax_divisor).quantize(
         Decimal('0.01'), rounding=ROUND_HALF_UP,
@@ -33,6 +36,7 @@ def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal
 
 
 def invoice_amounts_for_plan(abo_choice, *, discount_percentage=Decimal('0.00')):
+    # Calculate totals from the plan price and tax settings stored in the database.
     try:
         catalog = ServiceCatalog.objects.get(abo_choice=abo_choice)
     except ServiceCatalog.DoesNotExist as exc:
@@ -48,8 +52,22 @@ def invoice_amounts_for_plan(abo_choice, *, discount_percentage=Decimal('0.00'))
     return invoice_amounts(catalog.amount, tax_percentage, discount_percentage=discount_percentage)
 
 
+def discount_percentage_for_code(code):
+    # Use zero when no code is supplied and validate supplied codes against the database.
+    if code is None:
+        return Decimal('0.00')
+
+    discount = DiscountCode.objects.filter(code=code, active=True, percent_value__lte=100).first()
+    if discount is None:
+        raise ValidationError({'discount_code': [_('Invalid discount code.')]})
+    if discount.expires_at and discount.expires_at < timezone.now():
+        raise ValidationError({'discount_code': [_('Discount code expired.')]})
+    return Decimal(discount.percent_value)
+
+
 @transaction.atomic
 def create_invoice(*, business, customer, **validated_data):
+    # Assign the invoice number and save a snapshot of the customer and company details.
     company = Company.objects.select_for_update().first()
 
     if company is None:
