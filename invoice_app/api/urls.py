@@ -10,7 +10,7 @@ router.register(r'service-catalog', ServiceCatalogView, basename='service-catalo
 router.register(r'discount-codes', DiscountCodeViewSet, basename='discount-code')
 
 urlpatterns = [
-    path('invoices/amounts/', InvoiceAmountsView.as_view(), name='invoice-amounts'),
+    path('invoice-amounts/', InvoiceAmountsView.as_view(), name='invoice-amounts'),
     path('', include(router.urls)),
     path('tax/', TaxAPIView.as_view(), name="tax"),
 ]

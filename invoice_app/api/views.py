@@ -167,28 +167,35 @@ class DiscountCodeViewSet(ModelViewSet):
     def validate_code(self, request):
 
         code = request.data.get('code')
-        try:
-            discount = DiscountCode.objects.get(code=code, active=True)
-        except DiscountCode.DoesNotExist:
-            return Response(
-                {'message': _('Invalid discount code.')},
-                status=status.HTTP_404_NOT_FOUND
-            )
-        # If the code has an expiration date AND that date is already in the past
-        if discount.expires_at and discount.expires_at < timezone.now():
-            return Response(
-                {'message': _('Discount code expired.')},
-                status=status.HTTP_406_NOT_ACCEPTABLE
-            )
 
-        amounts_serializer = InvoiceAmountsSerializer(data={
-            "abo_choice": request.data.get("abo_choice"),
-            "discount_code": code,
-        })
+        amounts_data = {"abo_choice": request.data.get("abo_choice")}
 
-        serializer = self.get_serializer(discount)
+        if code is not None:
+            amounts_data.update({"discount_code": code})
+
+        amounts_serializer = InvoiceAmountsSerializer(data=amounts_data)
+
+        discount_data = None
+
+        if code is not None:
+            try:
+                discount = DiscountCode.objects.get(code=code, active=True)
+            except DiscountCode.DoesNotExist:
+                return Response(
+                    {'message': _('Invalid discount code.')},
+                    status=status.HTTP_404_NOT_FOUND
+                )
+            # If the code has an expiration date AND that date is already in the past
+            if discount.expires_at and discount.expires_at < timezone.now():
+                return Response(
+                    {'message': _('Discount code expired.')},
+                    status=status.HTTP_406_NOT_ACCEPTABLE
+                )
+            serializer = self.get_serializer(discount)
+
+            discount_data = serializer.data
         amounts_serializer.is_valid(raise_exception=True)
         return Response({
-            **serializer.data,
-            **amounts_serializer.data,
+            "amounts": amounts_serializer.data,
+            "discount": discount_data,
         })
