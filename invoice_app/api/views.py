@@ -97,7 +97,7 @@ class InvoiceView(
     def pdf(self, request, pk='None'):
         invoice = self.get_object()
 
-        html_string= render_to_string('templates/invoice.html', {
+        html_string = render_to_string('templates/invoice.html', {
             "invoice": invoice
         })
 
@@ -107,30 +107,31 @@ class InvoiceView(
             string=html_string,
             base_url=request.build_absolute_uri()
         )
-        
-        pdf=html.write_pdf()
-        
+
+        pdf = html.write_pdf()
+
         # check the option
         # /api/invoices/12/pdf/?download=true ---> download the invoice automaticly
         # /api/invoices/12/pdf/ ---> only view the invoice
         download = request.query_params.get('download')
 
         disposition_type = 'attachment' if download else 'inline'
-        
-        response=HttpResponse(pdf, content_type='application/pdf')
+
+        response = HttpResponse(pdf, content_type='application/pdf')
 
         response['Content-Disposition'] = (
             f'{disposition_type}; filename="invoice_{invoice.id}_{invoice.invoice_number}.pdf"'
         )
-        
-        return response    
+
+        return response
 
 # Service will be added to invoice
+
+
 class ServiceCatalogView(ModelViewSet):
     queryset = ServiceCatalog.objects.all()
     serializer_class = ServiceCatalogSerializer
     permission_classes = [ServiceCatalogPermission]
-
 
 
 class TaxAPIView(APIView):
@@ -140,12 +141,12 @@ class TaxAPIView(APIView):
         tax = get_object_or_404(Tax, pk=1)
         serializer = TaxSerializer(tax)
         return Response(serializer.data)
-    
+
     def post(self, request):
         tax, created = Tax.objects.get_or_create(pk=1)
 
-        serializer = TaxSerializer (
-            tax, 
+        serializer = TaxSerializer(
+            tax,
             data=request.data,
             partial=True
         )
@@ -153,8 +154,9 @@ class TaxAPIView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
-        
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 class DiscountCodeViewSet(ModelViewSet):
     queryset = DiscountCode.objects.all()
@@ -178,5 +180,15 @@ class DiscountCodeViewSet(ModelViewSet):
                 {'message': _('Discount code expired.')},
                 status=status.HTTP_406_NOT_ACCEPTABLE
             )
+
+        amounts_serializer = InvoiceAmountsSerializer(data={
+            "abo_choice": request.data.get("abo_choice"),
+            "discount_code": code,
+        })
+
         serializer = self.get_serializer(discount)
-        return Response(serializer.data)
+        amounts_serializer.is_valid(raise_exception=True)
+        return Response({
+            **serializer.data,
+            **amounts_serializer.data,
+        })
