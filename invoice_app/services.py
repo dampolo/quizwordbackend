@@ -8,7 +8,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import DiscountCode, Invoice, PaymentStatus, ServiceCatalog, Tax
+from invoice_app.models import DiscountCode, Invoice, PaymentStatus, ServiceCatalog, Tax, AboChoice
 
 
 def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal('0.00')):
@@ -58,7 +58,8 @@ def discount_percentage_for_code(code):
     if code is None:
         return Decimal('0.00')
 
-    discount = DiscountCode.objects.filter(code=code, active=True, percent_value__lte=100).first()
+    discount = DiscountCode.objects.filter(
+        code=code, active=True, percent_value__lte=100).first()
     if discount is None:
         raise ValidationError({'discount_code': [_('Invalid discount code.')]})
     if discount.expires_at and discount.expires_at < timezone.now():
@@ -110,6 +111,8 @@ def create_invoice(*, business, customer, **validated_data):
 
 # This method check if the customer already bought a curse
 # The customer can only once buy a curse.
+
+
 class CheckPurchase:
     @staticmethod
     def check_purchase(customer, abo_choice):
@@ -118,12 +121,29 @@ class CheckPurchase:
             customer=customer,
             abo_choice=abo_choice,
             invoice_status=PaymentStatus.PAID,
-        ).first()
+        )
 
         if purchase:
             return Response(
                 {
+                    'code': 'already_purchased',
                     'message': _('You already purchased this course.'),
                 },
-                 status=status.HTTP_409_CONFLICT
+                status=status.HTTP_409_CONFLICT
             )
+
+        if abo_choice == AboChoice.PREMIUM:
+            has_paid_pro = Invoice.objects.filter(
+                customer=customer,
+                abo_choice=AboChoice.PRO,
+                invoice_status=PaymentStatus.PAID,
+            ).exists()
+
+            if has_paid_pro:
+                return Response(
+                    {
+                        "code": "premium_blocked_by_pro",
+                        "message": _("You already purchased Pro. You cannot purchase Premium"),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )

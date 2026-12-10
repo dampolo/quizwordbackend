@@ -202,7 +202,7 @@ class DiscountCodeViewSet(ModelViewSet):
         })
 
 
-class CheckPurchaseView(APIView):
+class CheckCustomerView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, abo_choice):

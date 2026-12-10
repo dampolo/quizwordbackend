@@ -24,7 +24,7 @@ class DiscountCodeAdmin(admin.ModelAdmin):
 @admin.register(Invoice)
 class InvoiceAdmin(admin.ModelAdmin):
     list_display = (
-        "invoice_number", "gross_amount", "invoice_status", "is_finalized", "issue_date",
+        "invoice_number", "gross_amount", "payment_method", "abo_choice", "invoice_status", "is_finalized", "issue_date",
     )
     list_filter = ("invoice_status", "is_finalized")
     search_fields = ("invoice_number",)
@@ -38,7 +38,8 @@ class InvoiceAdmin(admin.ModelAdmin):
 
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        return super().has_delete_permission(request, obj)
+        # return False
 
 
 @admin.register(Tax)
