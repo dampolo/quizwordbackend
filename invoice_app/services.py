@@ -3,11 +3,12 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from rest_framework import status
 from rest_framework.exceptions import ValidationError
-
+from rest_framework.response import Response
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import DiscountCode, Invoice, ServiceCatalog, Tax
+from invoice_app.models import DiscountCode, Invoice, PaymentStatus, ServiceCatalog, Tax
 
 
 def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal('0.00')):
@@ -106,3 +107,23 @@ def create_invoice(*, business, customer, **validated_data):
     )
 
     return invoice
+
+# This method check if the customer already bought a curse
+# The customer can only once buy a curse.
+class CheckPurchase:
+    @staticmethod
+    def check_purchase(customer, abo_choice):
+
+        purchase = Invoice.objects.filter(
+            customer=customer,
+            abo_choice=abo_choice,
+            invoice_status=PaymentStatus.PAID,
+        ).first()
+
+        if purchase:
+            return Response(
+                {
+                    'message': _('You already purchased this course.'),
+                },
+                 status=status.HTTP_409_CONFLICT
+            )

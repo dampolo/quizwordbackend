@@ -3,7 +3,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.permissions import IsAuthenticated#
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -20,9 +20,13 @@ from .serializer import CaptureOrderSerializer, CreateOrderSerializer
 
 def get_invoice_issuer():
     # Require a business account and company details before creating a PayPal order.
-    business = User.objects.filter(role=User.ProfileType.BUSINESS).first()
+    business = User.objects.filter(
+        role=User.ProfileType.BUSINESS,
+        is_superuser=True,
+    ).first()
     if business is None or not Company.objects.exists():
-        raise ValidationError('Configure the invoice issuer before accepting PayPal payments.')
+        raise ValidationError(
+            'Configure the invoice issuer before accepting PayPal payments.')
     return business
 
 
@@ -48,7 +52,8 @@ def verify_payment(payment, invoice):
         raise PayPalError() from exc
 
     if not paid_amount.is_finite() or paid_amount != invoice.gross_amount or currency != PAYPAL_CURRENCY:
-        raise PayPalError('Captured amount or currency does not match the order.')
+        raise PayPalError(
+            'Captured amount or currency does not match the order.')
 
 
 class CreateOrderView(APIView):
@@ -64,15 +69,18 @@ class CreateOrderView(APIView):
 
         validated_data = serializer.validated_data
         plan = validated_data['abo_choice']
-        discount_percentage = discount_percentage_for_code(validated_data.get('discount_code'))
+        discount_percentage = discount_percentage_for_code(
+            validated_data.get('discount_code'))
 
         catalog = get_object_or_404(ServiceCatalog, abo_choice=plan)
         tax = Tax.objects.first()
         if tax is None:
-            raise ValidationError('Configure the invoice tax before accepting PayPal payments.')
+            raise ValidationError(
+                'Configure the invoice tax before accepting PayPal payments.')
 
         tax_percentage = tax.percent if tax.active else Decimal('0.00')
-        amounts = invoice_amounts(catalog.amount, tax_percentage, discount_percentage=discount_percentage)
+        amounts = invoice_amounts(
+            catalog.amount, tax_percentage, discount_percentage=discount_percentage)
         gross_amount = amounts['gross_amount']
         if gross_amount <= 0:
             raise ValidationError('PayPal requires a positive amount.')
@@ -97,6 +105,8 @@ class CreateOrderView(APIView):
         return Response({'orderID': order_id})
 
 # Finaly step
+
+
 class CaptureOrderView(APIView):
     permission_classes = [IsAuthenticated]
 

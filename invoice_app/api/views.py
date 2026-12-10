@@ -7,19 +7,20 @@ from rest_framework import mixins, permissions, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.generics import GenericAPIView
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from auth_app.models import User
-from invoice_app.models import Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
+from invoice_app.models import AboChoice, Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
 
 from .serializer import InvoiceAmountsSerializer, InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
 from django.utils.translation import gettext_lazy as _
 
 from auth_app.permissions import DiscountCodePermission, TaxPermission, ServiceCatalogPermission
 from django.shortcuts import get_object_or_404
+from invoice_app.services import CheckPurchase
 
 
 class InvoiceAmountsView(GenericAPIView):
@@ -199,3 +200,28 @@ class DiscountCodeViewSet(ModelViewSet):
             "amounts": amounts_serializer.data,
             "discount": discount_data,
         })
+
+
+class CheckPurchaseView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, abo_choice):
+        if abo_choice not in AboChoice.values:
+            return Response(
+                {
+                    'message': _('This Abo is not valid.'),
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        response = CheckPurchase.check_purchase(
+            request.user,
+            abo_choice
+        )
+
+        if response:
+            return response
+
+        return Response(
+            status=status.HTTP_200_OK
+        )
