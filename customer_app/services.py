@@ -26,7 +26,7 @@ class IsProfileComplete:
         if missing_fields:
             return Response(
                 {
-                    "message": _("You already purchased Pro. You cannot purchase Premium"),
+                    "message": _("You have to fill in your profile."),
                 },
                 status=status.HTTP_406_NOT_ACCEPTABLE,
             )

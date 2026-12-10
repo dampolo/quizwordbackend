@@ -21,6 +21,7 @@ from django.utils.translation import gettext_lazy as _
 from auth_app.permissions import DiscountCodePermission, TaxPermission, ServiceCatalogPermission
 from django.shortcuts import get_object_or_404
 from invoice_app.services import CheckPurchase
+from customer_app.services import IsProfileComplete
 
 
 class InvoiceAmountsView(GenericAPIView):
@@ -214,13 +215,20 @@ class CheckCustomerView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        response = CheckPurchase.check_purchase(
+        check_purchase = CheckPurchase.check_purchase(
             request.user,
             abo_choice
         )
 
-        if response:
-            return response
+        if check_purchase:
+            return check_purchase
+
+        customer_data = IsProfileComplete.is_profile_complete(
+            request.user
+        )
+
+        if customer_data:
+            return customer_data
 
         return Response(
             status=status.HTTP_200_OK
