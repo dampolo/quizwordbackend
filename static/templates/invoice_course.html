@@ -47,14 +47,14 @@
           <tbody>
             <tr>
               <td>{{ invoice.get_abo_choice_display }}</td>
-              <td>{{ invoice.amount }} €</td>
+              <td>{{ invoice.gross_amount }} €</td>
             </tr>
           </tbody>
         </table>
 
         <div class="totals">
           <p>
-            <span>Betrag:</span> <span>{{ invoice.amount}} €</span>
+            <span>Betrag:</span> <span>{{ invoice.gross_amount}} €</span>
           </p>
           {% if invoice.discount %}
           <p>

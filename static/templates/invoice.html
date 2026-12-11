@@ -47,7 +47,7 @@
           <tbody>
             <tr>
               <td>{{ invoice.get_abo_choice_display }}</td>
-              <td>{{ invoice.amount }} €</td>
+              <td>{{ invoice.gross_amount }} €</td>
             </tr>
           </tbody>
         </table>
@@ -62,7 +62,7 @@
           <p>
             <span>MwSt. (19%):</span> <span>{{ invoice.value_tax }} €</span>
           </p>
-          <h3><span>Total:</span> <span>{{ invoice.amount }} €</span></h3>
+          <h3><span>Total:</span> <span>{{ invoice.gross_amount }} €</span></h3>
         </div>
 
         <footer>

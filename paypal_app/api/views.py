@@ -123,7 +123,7 @@ class CaptureOrderView(APIView):
             customer=request.user,
         )
         if invoice.is_finalized:
-            return Response({'status': 'success', 'invoice_id': invoice.pk})
+            return Response({'status': 'success', 'invoice_number': invoice.invoice_number})
 
         client = PayPalClient()
         payment = client.get_order(order_id)
@@ -140,4 +140,4 @@ class CaptureOrderView(APIView):
         invoice.save(update_fields=[
             'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'updated_at',
         ])
-        return Response({'status': 'success', 'invoice_id': invoice.pk})
+        return Response({'status': 'success', 'invoice_number': invoice.invoice_number})

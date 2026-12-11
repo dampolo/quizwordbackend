@@ -26,6 +26,7 @@ class IsProfileComplete:
         if missing_fields:
             return Response(
                 {
+                    "code": "profile_incomplete",
                     "message": _("You have to fill in your profile."),
                 },
                 status=status.HTTP_406_NOT_ACCEPTABLE,
