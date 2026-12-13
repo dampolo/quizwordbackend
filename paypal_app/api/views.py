@@ -144,7 +144,7 @@ class CreateOrderView(APIView):
         if not order_data.is_valid():
             raise PayPalError()
 
-        create_invoice(
+        invoice = create_invoice(
             business=business,
             paypal_order_id=order_data.validated_data['orderID'],
             customer=request.user,
@@ -153,7 +153,7 @@ class CreateOrderView(APIView):
             invoice_status=PaymentStatus.PENDING,
             **amounts,
         )
-        return Response({'orderID': order_id})
+        return Response({'orderID': order_id, 'invoice_number': invoice.invoice_number})
 
 # Finaly step
 
