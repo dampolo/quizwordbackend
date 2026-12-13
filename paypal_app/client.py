@@ -14,8 +14,13 @@ class PayPalError(APIException):
     default_detail = 'PayPal could not process this request.'
 
 
+class PayPalOrderExpired(PayPalError):
+    pass
+
+
 class PayPalClient:
     def __init__(self):
+        """Select the PayPal environment and obtain an access token."""
         if not settings.PAYPAL_CLIENT_ID or not settings.PAYPAL_CLIENT_SECRET:
             raise PayPalError('PayPal credentials are missing.')
 
@@ -33,20 +38,39 @@ class PayPalClient:
         self.headers = {'Authorization': f'Bearer {token}'}
 
     def _request(self, method, path, **kwargs):
+        """Send an API request and translate PayPal failures, including expired orders."""
         try:
             response = requests.request(method, f'{self.base_url}{path}', timeout=15, **kwargs)
             response.raise_for_status()
             result = response.json()
         except (requests.RequestException, ValueError) as exc:
+            if (
+                isinstance(exc, requests.HTTPError)
+                and exc.response is not None
+                and exc.response.status_code == 422
+            ):
+                try:
+                    details = exc.response.json().get('details', [])
+                except (ValueError, AttributeError):
+                    details = []
+                if isinstance(details, list) and any(
+                    isinstance(detail, dict) and detail.get('issue') == 'ORDER_EXPIRED'
+                    for detail in details
+                ):
+                    raise PayPalOrderExpired() from exc
             logger.warning('PayPal API request failed (%s).', type(exc).__name__)
             raise PayPalError() from exc
         if not isinstance(result, dict):
             raise PayPalError()
         return result
 
-    def create_order(self, amount):
+    def create_order(self, amount, *, request_id=None):
+        """Create a EUR order with an optional request ID for safe retries."""
+        headers = self.headers
+        if request_id is not None:
+            headers = {**headers, 'PayPal-Request-Id': request_id}
         return self._request(
-            'POST', '/v2/checkout/orders', headers=self.headers,
+            'POST', '/v2/checkout/orders', headers=headers,
             json={
                 'intent': 'CAPTURE',
                 'purchase_units': [{
@@ -59,9 +83,11 @@ class PayPalClient:
         )
 
     def get_order(self, order_id):
+        """Fetch a PayPal order and its current status by ID."""
         return self._request('GET', f'/v2/checkout/orders/{order_id}', headers=self.headers)
 
     def capture_order(self, order_id):
+        """Capture an approved order with a request ID tied to that order."""
         return self._request(
             'POST', f'/v2/checkout/orders/{order_id}/capture',
             headers={**self.headers, 'PayPal-Request-Id': f'capture-{order_id}'},

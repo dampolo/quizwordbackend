@@ -7,12 +7,16 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APISimpleTestCase
 
+from django.http import Http404
+
 from auth_app.models import User
+from invoice_app.models import InvoiceType, PaymentMethod, PaymentStatus
+from paypal_app.client import PayPalOrderExpired
 
 
 class CreateOrderDiscountTests(APISimpleTestCase):
     def setUp(self):
-        # Sign in a test customer and mock the database lookups and PayPal client.
+        """Sign in a test customer and mock database lookups and PayPal requests."""
         customer = SimpleNamespace(is_authenticated=True, role=User.ProfileType.CUSTOMER)
         self.client.force_authenticate(user=customer)
         self.url = reverse('paypal-create-order')
@@ -29,7 +33,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
 
 
     def test_sends_and_saves_the_same_discounted_gross_amount(self):
-        # Confirm both PayPal and the invoice use the server's discounted total.
+        """Check that PayPal and the invoice use the same discounted total."""
         self.discount_codes.return_value.first.return_value = SimpleNamespace(percent_value=10, expires_at=None)
 
         response = self.client.post(self.url, {
@@ -48,7 +52,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
 
 
     def test_uses_catalog_price_when_code_is_omitted(self):
-        # Confirm a request without a code skips the discount lookup and uses the full price.
+        """Check that omitting a voucher skips its lookup and uses the catalog price."""
         response = self.client.post(self.url, {'abo_choice': 'premium'}, format='json', secure=True)
 
         self.assertEqual(response.status_code, 200)
@@ -58,7 +62,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
 
 
     def test_rejects_invalid_and_expired_codes_before_creating_an_order(self):
-        # Check that invalid codes return a field error before any order or invoice is created.
+        """Check that invalid or expired vouchers prevent order and invoice creation."""
         expired = SimpleNamespace(percent_value=10, expires_at=timezone.now() - timedelta(days=1))
         for discount in (None, expired):
             with self.subTest(discount=discount):
@@ -74,7 +78,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
 
 
     def test_rejects_a_zero_payment_total_before_creating_an_order(self):
-        # Check that a full discount never sends a zero-amount order to PayPal.
+        """Check that a full discount prevents a zero-amount PayPal order."""
         self.discount_codes.return_value.first.return_value = SimpleNamespace(percent_value=100, expires_at=None)
 
         response = self.client.post(
@@ -83,4 +87,119 @@ class CreateOrderDiscountTests(APISimpleTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.paypal.create_order.assert_not_called()
+        self.create_invoice.assert_not_called()
+
+
+class ResumeOrderTests(APISimpleTestCase):
+    def setUp(self):
+        """Prepare an open invoice and mock PayPal, invoice lookup, and database locks."""
+        self.customer = SimpleNamespace(pk=2, is_authenticated=True, role=User.ProfileType.CUSTOMER)
+        self.client.force_authenticate(user=self.customer)
+        self.url = reverse('paypal-resume-order')
+        self.enterContext(patch('django.db.transaction.Atomic.__enter__'))
+        self.enterContext(patch('django.db.transaction.Atomic.__exit__', return_value=False))
+        self.enterContext(patch('paypal_app.api.views.User.objects.select_for_update'))
+        lookup = self.enterContext(patch('paypal_app.api.views.get_object_or_404'))
+        self.lookup = lookup
+        self.invoice = lookup.return_value
+        self.invoice.pk = 19
+        self.invoice.invoice_number = '#000001'
+        self.invoice.invoice_type = InvoiceType.INVOICE
+        self.invoice.invoice_status = PaymentStatus.PENDING
+        self.invoice.payment_method = PaymentMethod.PAYPAL
+        self.invoice.paypal_order_id = 'EXISTING19'
+        self.invoice.abo_choice = 'premium'
+        self.invoice.gross_amount = Decimal('5.00')
+        self.invoice.is_finalized = False
+        self.invoice.issue_date = None
+        self.invoice.paid_at = None
+        self.paypal = self.enterContext(patch('paypal_app.api.views.PayPalClient')).return_value
+        self.enterContext(patch('paypal_app.api.views.CheckPurchase.check_purchase', return_value=None))
+        self.create_invoice = self.enterContext(patch('paypal_app.api.views.create_invoice'))
+
+
+    def resume(self):
+        """Call the resume-order endpoint for the test invoice."""
+        return self.client.post(self.url, {'invoice_id': 19}, format='json', secure=True)
+
+
+    def test_returns_the_existing_order_with_the_original_amount(self):
+        """Check reuse of the active PayPal order and the stored invoice total."""
+        self.paypal.get_order.return_value = {'id': 'EXISTING19', 'status': 'CREATED'}
+        response = self.resume()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            'status': 'approval_required', 'orderID': 'EXISTING19',
+            'abo_choice': 'premium', 'gross_amount': '5.00',
+        })
+        self.assertEqual(self.lookup.call_args.kwargs, {'pk': 19, 'customer': self.customer})
+        self.paypal.create_order.assert_not_called()
+        self.create_invoice.assert_not_called()
+
+
+    def test_replaces_a_voided_order_on_the_existing_invoice(self):
+        """Check that replacing a voided order updates the original invoice."""
+        self.paypal.get_order.return_value = {'id': 'EXISTING19', 'status': 'VOIDED'}
+        self.paypal.create_order.return_value = {'id': 'REPLACEMENT19'}
+        response = self.resume()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['orderID'], 'REPLACEMENT19')
+        self.assertEqual(self.paypal.create_order.call_args.args, (Decimal('5.00'),))
+        self.assertTrue(self.paypal.create_order.call_args.kwargs['request_id'])
+        self.assertEqual(self.invoice.paypal_order_id, 'REPLACEMENT19')
+        self.invoice.save.assert_called_once_with(update_fields=['paypal_order_id', 'updated_at'])
+        self.create_invoice.assert_not_called()
+
+
+    def test_reconciles_a_completed_capture_and_leaves_a_pending_capture_alone(self):
+        """Check that only a completed capture marks the existing invoice paid."""
+        order = {
+            'id': 'EXISTING19',
+            'status': 'COMPLETED',
+            'purchase_units': [{'payments': {'captures': [{
+                'status': 'PENDING', 'amount': {'value': '5.00', 'currency_code': 'EUR'},
+            }]}}],
+        }
+        self.paypal.get_order.return_value = order
+
+        response = self.resume()
+        self.assertEqual(response.status_code, 400)
+        self.invoice.save.assert_not_called()
+
+        order['purchase_units'][0]['payments']['captures'][0]['status'] = 'COMPLETED'
+        response = self.resume()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'paid', 'invoice_number': '#000001'})
+        self.assertEqual(self.invoice.invoice_status, PaymentStatus.PAID)
+        self.assertTrue(self.invoice.is_finalized)
+        self.paypal.create_order.assert_not_called()
+        self.paypal.capture_order.assert_not_called()
+
+
+    def test_refuses_a_missing_or_canceled_invoice(self):
+        """Check that missing and canceled invoices cannot start a payment."""
+        self.lookup.side_effect = Http404
+        self.assertEqual(self.resume().status_code, 404)
+        self.lookup.side_effect = None
+        self.invoice.invoice_status = PaymentStatus.CANCELED
+        self.assertEqual(self.resume().status_code, 400)
+        self.paypal.get_order.assert_not_called()
+        self.paypal.create_order.assert_not_called()
+
+
+    def test_reuses_the_invoice_if_an_approved_order_expires_at_capture(self):
+        """Check that an expired capture can use a replacement on the same invoice."""
+        self.paypal.get_order.return_value = {'id': 'EXISTING19', 'status': 'APPROVED'}
+        self.paypal.capture_order.side_effect = PayPalOrderExpired()
+        self.paypal.create_order.return_value = {'id': 'REPLACEMENT19'}
+        response = self.client.post(
+            reverse('paypal-capture-order'), {'orderID': 'EXISTING19'}, format='json', secure=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'approval_required', 'orderID': 'REPLACEMENT19'})
+        self.assertEqual(self.invoice.paypal_order_id, 'REPLACEMENT19')
+        self.assertEqual(self.invoice.invoice_status, PaymentStatus.PENDING)
         self.create_invoice.assert_not_called()
