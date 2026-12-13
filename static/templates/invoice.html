@@ -40,7 +40,7 @@
         <table class="invoice-table">
           <thead>
             <tr>
-              <th>Service</th>
+              <th>Paket</th>
               <th>Gebühr</th>
             </tr>
           </thead>
@@ -54,15 +54,15 @@
 
         <div class="totals">
           <p>
-            <span>Investitions Betrag:</span> <span>{{ invoice.investitions_amount }} €</span>
+            <span>Paketprise:</span> <span>{{ invoice.base_net_amount }} €</span>
           </p>
           <p>
-            <span>Provison:</span> <span>{{ invoice.provision }} €</span>
+            <span>MwSt. ({{ invoice.tax_percentage }} %):</span> <span>{{ invoice.tax_amount }} €</span>
           </p>
           <p>
-            <span>MwSt. (19%):</span> <span>{{ invoice.value_tax }} €</span>
+            <span>Rabat({{ invoice.discount_percentage }})</span> <span>{{ invoice.discount_amount }} €</span>
           </p>
-          <h3><span>Total:</span> <span>{{ invoice.gross_amount }} €</span></h3>
+          <h3><span>Gesamt:</span> <span>{{ invoice.gross_amount }} €</span></h3>
         </div>
 
         <footer>
@@ -78,8 +78,6 @@
           <span>BLZ: {{ invoice.company_swift_code }}</span>
           <span>Bankverbindung: {{ invoice.company_bank_account }}, USt-Idnr: {{ invoice.company_tax_number }}</span>
         </footer>
-
-        {% include "templates/partials/footer.html" %}
       </div>
     </section>
   </body>

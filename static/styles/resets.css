@@ -44,7 +44,7 @@ input,
 button,
 textarea,
 select {
-  border: unset;
+  border: none;
   font: inherit;
 }
 /*
@@ -62,9 +62,11 @@ h6 {
 /*
     8. Create a root stacking context
   */
-#root,
-#__next {
-  isolation: isolate;
+@media screen {
+  #root,
+  #__next {
+    isolation: isolate;
+  }
 }
 
 a, button {
