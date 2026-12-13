@@ -76,6 +76,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
             'paid_at',
+            'issue_date',
             'is_finalized',
 
             # Customer snapshot

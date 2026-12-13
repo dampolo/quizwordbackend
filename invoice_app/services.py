@@ -81,6 +81,8 @@ def create_invoice(*, business, customer, **validated_data):
         customer=customer,
         invoice_number=GenerateInvoiceNumber.generate_invoice_number(),
 
+        issue_date=timezone.now(),
+
         # CUSTOMER SNAPSHOT
         user_customer_id=customer.id,
         user_customer_number=customer.customer_number,
