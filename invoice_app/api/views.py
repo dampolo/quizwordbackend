@@ -1,7 +1,5 @@
-from django.http import HttpResponse
 from django.db import transaction
 from django.shortcuts import render
-from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework import mixins, permissions, status
 from rest_framework.decorators import action
@@ -14,6 +12,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from auth_app.models import User
 from invoice_app.models import AboChoice, Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
+from invoice_app.pdf import invoice_pdf_response
 
 from .serializer import InvoiceAmountsSerializer, InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
 from django.utils.translation import gettext_lazy as _
@@ -95,37 +94,18 @@ class InvoiceView(
             "invoice": invoice
         })
 
-    @action(detail=True, methods=['get'])
-    def pdf(self, request, pk='None'):
+    @action(detail=True, methods=["get"])
+    def pdf(self, request, pk=None):
         invoice = self.get_object()
-
-        html_string = render_to_string('templates/invoice.html', {
-            "invoice": invoice
-        })
-
-        from weasyprint import HTML
-
-        html = HTML(
-            string=html_string,
-            base_url=request.build_absolute_uri()
-        )
-
-        pdf = html.write_pdf()
 
         # check the option
         # /api/invoices/12/pdf/?download=true ---> download the invoice automaticly
         # /api/invoices/12/pdf/ ---> only view the invoice
-        download = request.query_params.get('download')
-
-        disposition_type = 'attachment' if download else 'inline'
-
-        response = HttpResponse(pdf, content_type='application/pdf')
-
-        response['Content-Disposition'] = (
-            f'{disposition_type}; filename="invoice_{invoice.id}_{invoice.invoice_number}.pdf"'
+        return invoice_pdf_response(
+            request,
+            invoice,
+            download=bool(request.query_params.get("download")),
         )
-
-        return response
 
 # Service will be added to invoice
 

@@ -1,6 +1,10 @@
 from django.contrib import admin
+from django.http import Http404
+from django.urls import path, reverse
+from django.utils.html import format_html
 
 from .models import DiscountCode, Invoice, ServiceCatalog, Tax
+from .pdf import invoice_pdf_response
 
 
 @admin.register(ServiceCatalog)
@@ -25,9 +29,34 @@ class DiscountCodeAdmin(admin.ModelAdmin):
 class InvoiceAdmin(admin.ModelAdmin):
     list_display = (
         "invoice_number", "gross_amount", "payment_method", "paypal_order_id", "abo_choice", "invoice_status", "is_finalized", "issue_date",
+        "pdf_download_link",
     )
     list_filter = ("invoice_status", "is_finalized")
-    search_fields = ("invoice_number",)
+    search_fields = ("invoice_number", "customer__email")
+
+    def get_urls(self):
+        return [
+            path(
+                "<int:invoice_id>/pdf/",
+                self.admin_site.admin_view(self.download_pdf),
+                name="invoice_app_invoice_pdf",
+            ),
+        ] + super().get_urls()
+
+
+    @admin.display(description="PDF")
+    def pdf_download_link(self, invoice):
+        url = reverse("admin:invoice_app_invoice_pdf", args=[invoice.pk])
+        return format_html('<a href="{}">PDF herunterladen</a>', url)
+
+
+    def download_pdf(self, request, invoice_id):
+        invoice = self.get_object(request, str(invoice_id))
+        if invoice is None or not self.has_view_permission(request, invoice):
+            raise Http404
+
+        return invoice_pdf_response(request, invoice, download=True)
+
 
     def has_add_permission(self, request):
         return False
@@ -46,4 +75,4 @@ class InvoiceAdmin(admin.ModelAdmin):
 class TaxAdmin(admin.ModelAdmin):
     list_display = (
         "name", "percent", "active",
-        )
+    )
