@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -8,10 +9,11 @@ from django.utils import timezone
 from rest_framework.test import APISimpleTestCase
 
 from django.http import Http404
+from django.test import override_settings
 
 from auth_app.models import User
 from invoice_app.models import InvoiceType, PaymentMethod, PaymentStatus
-from paypal_app.client import PayPalOrderExpired
+from paypal_app.client import PayPalClient, PayPalOrderExpired
 
 
 class CreateOrderDiscountTests(APISimpleTestCase):
@@ -237,3 +239,84 @@ class ResumeOrderTests(APISimpleTestCase):
         self.assertEqual(self.invoice.paypal_order_id, 'REPLACEMENT19')
         self.assertEqual(self.invoice.invoice_status, PaymentStatus.PENDING)
         self.create_invoice.assert_not_called()
+
+
+@override_settings(PAYPAL_WEBHOOK_ID='WEBHOOK123')
+class PayPalRefundWebhookTests(APISimpleTestCase):
+    def setUp(self):
+        self.url = reverse('paypal-webhook')
+        self.body = b'{"event_type": "PAYMENT.CAPTURE.REFUNDED",\n "resource": { "id": "REFUND123" }}'
+        self.headers = {
+            'PayPal-Auth-Algo': 'SHA256withRSA',
+            'PayPal-Cert-Url': 'https://api.sandbox.paypal.com/v1/notifications/certs/CERT-123',
+            'PayPal-Transmission-Id': 'transmission',
+            'PayPal-Transmission-Sig': 'signature',
+            'PayPal-Transmission-Time': '2026-12-14T10:00:00Z',
+        }
+        self.paypal_class = self.enterContext(patch('paypal_app.api.refunds.PayPalClient'))
+        self.paypal = self.paypal_class.return_value
+        self.paypal.verify_webhook_signature.return_value = True
+        self.paypal.get_refund.return_value = {
+            'id': 'REFUND123', 'status': 'COMPLETED',
+            'amount': {'value': '29.90', 'currency_code': 'EUR'},
+            'links': [{'rel': 'up', 'href': 'https://api.paypal.com/v2/payments/captures/CAPTURE123'}],
+        }
+        self.paypal.get_capture.return_value = {
+            'id': 'CAPTURE123',
+            'amount': {'value': '29.90', 'currency_code': 'EUR'},
+            'supplementary_data': {'related_ids': {'order_id': 'ORDER123'}},
+        }
+        self.create_credit_note = self.enterContext(patch('paypal_app.api.refunds.create_paypal_credit_note'))
+
+
+    def post_refund(self):
+        return self.client.post(self.url, self.body, content_type='application/json', headers=self.headers, secure=True)
+
+
+    def test_verifies_the_original_body_and_resolves_the_capture_order(self):
+        response = self.post_refund()
+        self.assertEqual(response.status_code, 204, response.content)
+        self.assertEqual(self.paypal.verify_webhook_signature.call_args.args[0], self.body)
+        self.paypal.get_refund.assert_called_once_with('REFUND123')
+        self.paypal.get_capture.assert_called_once_with('CAPTURE123')
+        self.create_credit_note.assert_called_once_with(
+            order_id='ORDER123', refund_id='REFUND123',
+            captured_amount=Decimal('29.90'), refunded_amount=Decimal('29.90'),
+        )
+
+
+    def test_rejects_an_invalid_signature(self):
+        self.paypal.verify_webhook_signature.return_value = False
+        self.assertEqual(self.post_refund().status_code, 403)
+        self.paypal.get_refund.assert_not_called()
+        self.create_credit_note.assert_not_called()
+
+
+    def test_rejects_missing_signature_headers_before_contacting_paypal(self):
+        self.headers.pop('PayPal-Transmission-Sig')
+        self.assertEqual(self.post_refund().status_code, 403)
+        self.paypal_class.assert_not_called()
+
+
+    def test_retries_a_pending_refund_and_acknowledges_a_failed_refund(self):
+        for refund_status, response_status in (('PENDING', 502), ('FAILED', 204)):
+            with self.subTest(refund_status=refund_status):
+                self.paypal.get_refund.return_value['status'] = refund_status
+                self.assertEqual(self.post_refund().status_code, response_status)
+        self.paypal.get_capture.assert_not_called()
+        self.create_credit_note.assert_not_called()
+
+
+    @override_settings(PAYPAL_CLIENT_ID='client', PAYPAL_CLIENT_SECRET='secret')
+    def test_verification_request_preserves_webhook_json_formatting(self):
+        with patch.object(PayPalClient, '_request', side_effect=[
+            {'access_token': 'token'}, {'verification_status': 'SUCCESS'},
+        ]) as request:
+            client = PayPalClient()
+            self.assertTrue(client.verify_webhook_signature(self.body, {'transmission_id': 'transmission'}))
+
+        method, path = request.call_args.args
+        data = request.call_args.kwargs['data']
+        self.assertEqual((method, path), ('POST', '/v1/notifications/verify-webhook-signature'))
+        self.assertIn(self.body, data)
+        self.assertEqual(json.loads(data)['webhook_id'], 'WEBHOOK123')

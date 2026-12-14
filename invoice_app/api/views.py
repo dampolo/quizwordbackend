@@ -57,16 +57,20 @@ class InvoiceView(
         if request.user.role != User.ProfileType.BUSINESS:
             raise PermissionDenied()
         invoice = self.get_object()
+        new_status = request.data.get("invoice_status")
+        if PaymentStatus.REFUNDED in (invoice.invoice_status, new_status):
+            return Response(
+                {"error": "Refund status is set by the payment provider."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if invoice.paypal_order_id and not invoice.is_finalized:
             return Response(
                 {"error": "Complete PayPal checkout to finalize this invoice."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        new_status = request.data.get("invoice_status")
-
         # Validate input
-        valid_statuses = dict(PaymentStatus.choices).keys()
+        valid_statuses = [value for value in PaymentStatus.values if value != PaymentStatus.REFUNDED]
         if new_status not in valid_statuses:
             return Response(
                 {"error": f"Invalid payment_status. Allowed: {list(valid_statuses)}"},

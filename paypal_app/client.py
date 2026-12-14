@@ -1,3 +1,4 @@
+import json
 import logging
 
 import requests
@@ -93,3 +94,26 @@ class PayPalClient:
             headers={**self.headers, 'PayPal-Request-Id': f'capture-{order_id}'},
             json={},
         )
+
+
+    def verify_webhook_signature(self, event_body, signature):
+        """Verify a webhook against the listener ID registered with PayPal."""
+        metadata = json.dumps({**signature, 'webhook_id': settings.PAYPAL_WEBHOOK_ID}).encode()
+        # PayPal verifies the original bytes of the event, including its JSON formatting.
+        body = metadata[:-1] + b', "webhook_event": ' + event_body + b'}'
+        result = self._request(
+            'POST', '/v1/notifications/verify-webhook-signature',
+            headers={**self.headers, 'Content-Type': 'application/json'},
+            data=body,
+        )
+        return result.get('verification_status') == 'SUCCESS'
+
+
+    def get_refund(self, refund_id):
+        """Fetch the current status and amount of an existing refund."""
+        return self._request('GET', f'/v2/payments/refunds/{refund_id}', headers=self.headers)
+
+
+    def get_capture(self, capture_id):
+        """Fetch a capture and its association with the original order."""
+        return self._request('GET', f'/v2/payments/captures/{capture_id}', headers=self.headers)

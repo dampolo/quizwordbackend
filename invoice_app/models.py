@@ -41,6 +41,7 @@ class PaymentStatus(models.TextChoices):
     PENDING = 'pending', _('Pending')       # created but not yet due
     UNPAID = 'unpaid', _('Unpaid')         # overdue / not paid
     PAID = 'paid', _('Paid')               # payment received
+    REFUNDED = 'refunded', _('Refunded')
     CANCELED = 'canceled', _('Canceled')   # invoice is canceled (storno)
 
 

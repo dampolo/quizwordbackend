@@ -6,7 +6,7 @@ from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from auth_app.models import User
-from invoice_app.models import AboChoice, Invoice, PaymentStatus
+from invoice_app.models import AboChoice, Invoice, InvoiceType, PaymentStatus
 from invoice_app.purchase_confirmation import send_purchase_confirmation
 
 
@@ -16,6 +16,7 @@ class PurchaseConfirmationTests(SimpleTestCase):
             pk=12,
             invoice_number='#000123',
             customer=User(email='kunde@example.com'),
+            user_customer_number='QW000012',
             user_customer_first_name='Erika',
             abo_choice=AboChoice.PREMIUM,
             invoice_status=PaymentStatus.PAID,
@@ -33,7 +34,7 @@ class PurchaseConfirmationTests(SimpleTestCase):
         self.assertIn('Vielen Dank für deinen Einkauf.', message.body)
         self.assertIn('Premium', message.body)
         self.assertIn('#000123', message.body)
-        self.assertEqual(message.attachments, [('invoice_12_#000123.pdf', pdf, 'application/pdf')])
+        self.assertEqual(message.attachments, [('invoice_QW000012_#000123.pdf', pdf, 'application/pdf')])
 
 
     @override_settings(DEBUG=True)
@@ -46,3 +47,18 @@ class PurchaseConfirmationTests(SimpleTestCase):
         invoice.invoice_status = PaymentStatus.PENDING
         html = render_to_string('templates/invoice.html', {'invoice': invoice})
         self.assertIn('Bitte überweisen', html)
+
+
+    @override_settings(DEBUG=True)
+    def test_credit_note_displays_the_original_invoice_number_and_refund(self):
+        credit_note = Invoice(
+            invoice_number='#000124',
+            invoice_type=InvoiceType.CREDIT_NOTE,
+            invoice_status=PaymentStatus.REFUNDED,
+            related_invoice=Invoice(invoice_number='#000123'),
+        )
+        html = render_to_string('templates/invoice.html', {'invoice': credit_note})
+        self.assertIn('Stornorechnung Nr.: #000124', html)
+        self.assertIn('Zur Rechnung #000123', html)
+        self.assertIn('Der Rechnungsbetrag wurde über PayPal zurückerstattet.', html)
+        self.assertNotIn('Bitte überweisen', html)
