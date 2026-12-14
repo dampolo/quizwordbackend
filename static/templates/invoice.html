@@ -66,9 +66,13 @@
         </div>
 
         <footer>
+          {% if invoice.invoice_status == "paid" %}
+          <p class="footer-p">Der Rechnungsbetrag wurde bereits bezahlt.</p>
+          {% else %}
           <p class="footer-p">
             Bitte überweisen Sie den Gesamtbetrag innerhalb von 14 Tagen nach Erhalt dieser Rechnung. Zahlungen können per Banküberweisung oder in Kryptowährung erfolgen. 
           </p>
+          {% endif %}
           <p class="footer-p">
             Bei Fragen zu dieser Rechnung kontaktieren Sie uns bitte unter:
             <span>

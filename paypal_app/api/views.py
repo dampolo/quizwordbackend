@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from auth_app.models import User
 from company_app.models import Company
 from invoice_app.models import Invoice, InvoiceType, PaymentMethod, PaymentStatus, ServiceCatalog, Tax
+from invoice_app.purchase_confirmation import send_purchase_confirmation
 from invoice_app.services import CheckPurchase, create_invoice, discount_percentage_for_code, invoice_amounts
 from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, PayPalOrderExpired
 
@@ -65,8 +66,8 @@ def verify_payment(payment, invoice):
             'Captured amount or currency does not match the order.')
 
 
-def finalize_invoice_payment(invoice, payment):
-    """Verify the capture, record the payment date, and finalize the invoice."""
+def finalize_invoice_payment(invoice, payment, *, base_url):
+    """Verify the capture and send a purchase receipt after the payment commits."""
     verify_payment(payment, invoice)
     issued_at = timezone.now()
     invoice.invoice_status = PaymentStatus.PAID
@@ -78,6 +79,10 @@ def finalize_invoice_payment(invoice, payment):
     invoice.save(update_fields=[
         'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'updated_at',
     ])
+    transaction.on_commit(
+        lambda: send_purchase_confirmation(invoice, base_url=base_url),
+        robust=True,
+    )
 
 
 def validate_payable_invoice(invoice):
@@ -194,7 +199,7 @@ class CaptureOrderView(APIView):
             replacement_id = create_replacement_order(client, invoice)
             return Response({'status': 'approval_required', 'orderID': replacement_id})
 
-        finalize_invoice_payment(invoice, payment)
+        finalize_invoice_payment(invoice, payment, base_url=request.build_absolute_uri('/'))
         return Response({'status': 'success', 'invoice_number': invoice.invoice_number})
 
 
@@ -237,7 +242,7 @@ class ResumeOrderView(APIView):
             if order_status == 'COMPLETED':
                 capture_status = get_order_capture(order).get('status')
                 if capture_status == 'COMPLETED':
-                    finalize_invoice_payment(invoice, order)
+                    finalize_invoice_payment(invoice, order, base_url=request.build_absolute_uri('/'))
                     return Response({'status': 'paid', 'invoice_number': invoice.invoice_number})
 
         conflict = CheckPurchase.check_purchase(request.user, invoice.abo_choice)

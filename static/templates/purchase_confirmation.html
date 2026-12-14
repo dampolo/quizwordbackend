@@ -1,85 +1,47 @@
-{% load static %}
-{% load l10n %}
-
 <!DOCTYPE html>
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Invoice</title>
-    <link rel="stylesheet" href="{% static 'styles/style.css' %}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vielen Dank für deinen Einkauf</title>
   </head>
-  <body>
-    <section>
-      <div class="invoice-container">
-        <header class="invoice-header">
-          <div class="company-info">
-            <h1>{{ invoice.company_name }}</h1>
-            <p>
-              {{ invoice.company_street }} {{ invoice.company_street_number }}<br />{{ invoice.company_postcode }} {{ invoice.company_city }}
-            </p>
-          </div>
-          <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" />
-          <div class="invoice-info">
-            <h2>RECHNUNG</h2>
-            <p>Rechnung Nr.: {{ invoice.invoice_number }}</p>
-            <p>Kundennr.: {{ invoice.user_customer_number }}</p>
-            <p>Date: {{ invoice.created_at|date:'d.m.Y' }}</p>
-          </div>
-        </header>
-
-        <div class="bill-to">
-          <h3>Rechnung an:</h3>
-          <address>
-            <strong>{{ invoice.user_customer_first_name }} {{ invoice.user_customer_last_name }}</strong><br />
-            {{ invoice.user_customer_street }} {{ invoice.user_customer_street_number }}<br />
-            {{ invoice.user_customer_postcode }} {{ invoice.user_customer_city }}
-          </address>
-        </div>
-
-        <table class="invoice-table">
-          <thead>
+  <body style="margin:0; padding:0; font-family:Arial, sans-serif; background-color:#f5f5f5;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"
+                 style="width:100%; max-width:37.5rem; background-color:#ffffff;">
             <tr>
-              <th>Service</th>
-              <th>Gebühr</th>
+              <td align="center" style="padding:1.25rem;">
+                <img src="https://quiz-word.com/assets/logo-for-email.png"
+                     alt="Quiz Word" width="90" style="display:block;" />
+              </td>
             </tr>
-          </thead>
-          <tbody>
             <tr>
-              <td>{{ invoice.get_abo_choice_display }}</td>
-              <td>{{ invoice.gross_amount }} €</td>
+              <td style="padding:0 1.25rem 1.25rem; color:#111827; line-height:1.5;">
+                <h1 style="font-size:1.5rem; margin:0 0 1.25rem;">Vielen Dank für deinen Einkauf.</h1>
+
+                {% if invoice.user_customer_first_name %}
+                <p>Hallo {{ invoice.user_customer_first_name }},</p>
+                {% endif %}
+
+                <p>Deine Zahlung für das Paket <strong>{{ invoice.get_abo_choice_display }}</strong> war erfolgreich.</p>
+                <p>Deine Rechnung {{ invoice.invoice_number }} findest du als PDF im Anhang.</p>
+
+                <p>
+                  Viele Grüße<br />
+                  Dein Quiz Word Team
+                </p>
+              </td>
             </tr>
-          </tbody>
-        </table>
-
-        <div class="totals">
-          <p>
-            <span>Betrag:</span> <span>{{ invoice.gross_amount}} €</span>
-          </p>
-          {% if invoice.discount %}
-          <p>
-            <span>Rabatt ({{ invoice.discount}}%):</span> <span>-{{ invoice.discount_amount_value }} €</span>
-          </p>
-          {% endif %}
-          <p>
-            <span>MwSt. ({{invoice.value_tax}}%):</span> <span>{{ invoice.value_tax_amount }} €</span>
-          </p>
-          
-          <h3><span>Total:</span> <span>{{ invoice.investitions_amount}} €</span></h3>
-        </div>
-
-        <footer>
-          <p class="footer-p">Bitte überweisen Sie den Gesamtbetrag innerhalb von 14 Tagen nach Erhalt dieser Rechnung. Zahlungen können per Banküberweisung oder in Kryptowährung erfolgen.</p>
-          <p class="footer-p">
-            Bei Fragen zu dieser Rechnung kontaktieren Sie uns bitte unter:
-            <span>{{ invoice.company_email }}</span>
-          </p>
-          <span>BLZ: {{ invoice.company_swift_code }}</span>
-          <span>Bankverbindung: {{ invoice.company_bank_account }}, USt-Idnr: {{ invoice.company_tax_number }}</span>
-        </footer>
-
-        {% include "templates/partials/footer.html" %}
-      </div>
-    </section>
+            <tr>
+              <td>
+                {% include "templates/partials/footer.html" %}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
   </body>
 </html>

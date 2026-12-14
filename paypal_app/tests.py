@@ -30,6 +30,8 @@ class CreateOrderDiscountTests(APISimpleTestCase):
         self.paypal = self.enterContext(patch('paypal_app.api.views.PayPalClient')).return_value
         self.paypal.create_order.return_value = {'id': 'ORDER123'}
         self.create_invoice = self.enterContext(patch('paypal_app.api.views.create_invoice'))
+        self.create_invoice.return_value.invoice_number = '#000001'
+        self.on_commit = self.enterContext(patch('paypal_app.api.views.transaction.on_commit'))
 
 
     def test_sends_and_saves_the_same_discounted_gross_amount(self):
@@ -41,7 +43,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
         }, format='json', secure=True)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'orderID': 'ORDER123'})
+        self.assertEqual(response.json(), {'orderID': 'ORDER123', 'invoice_number': '#000001'})
         self.paypal.create_order.assert_called_once_with(Decimal('90.00'))
         invoice = self.create_invoice.call_args.kwargs
         self.assertEqual(invoice['gross_amount'], Decimal('90.00'))
@@ -49,6 +51,8 @@ class CreateOrderDiscountTests(APISimpleTestCase):
         self.assertEqual(invoice['tax_amount'], Decimal('14.37'))
         self.assertEqual(invoice['discount_amount'], Decimal('10.00'))
         self.assertEqual(invoice['discount_percentage'], Decimal('10.00'))
+        self.assertEqual(invoice['invoice_status'], PaymentStatus.PENDING)
+        self.on_commit.assert_not_called()
 
 
     def test_uses_catalog_price_when_code_is_omitted(self):
@@ -116,6 +120,7 @@ class ResumeOrderTests(APISimpleTestCase):
         self.paypal = self.enterContext(patch('paypal_app.api.views.PayPalClient')).return_value
         self.enterContext(patch('paypal_app.api.views.CheckPurchase.check_purchase', return_value=None))
         self.create_invoice = self.enterContext(patch('paypal_app.api.views.create_invoice'))
+        self.on_commit = self.enterContext(patch('paypal_app.api.views.transaction.on_commit'))
 
 
     def resume(self):
@@ -167,6 +172,7 @@ class ResumeOrderTests(APISimpleTestCase):
         response = self.resume()
         self.assertEqual(response.status_code, 400)
         self.invoice.save.assert_not_called()
+        self.on_commit.assert_not_called()
 
         order['purchase_units'][0]['payments']['captures'][0]['status'] = 'COMPLETED'
         response = self.resume()
@@ -176,6 +182,34 @@ class ResumeOrderTests(APISimpleTestCase):
         self.assertTrue(self.invoice.is_finalized)
         self.paypal.create_order.assert_not_called()
         self.paypal.capture_order.assert_not_called()
+        self.on_commit.assert_called_once()
+
+
+    def test_schedules_purchase_confirmation_only_for_the_first_successful_capture(self):
+        """Schedule the receipt after commit and reuse the result on a capture retry."""
+        self.paypal.get_order.return_value = {'id': 'EXISTING19', 'status': 'APPROVED'}
+        self.paypal.capture_order.return_value = {
+            'id': 'EXISTING19',
+            'status': 'COMPLETED',
+            'purchase_units': [{'payments': {'captures': [{
+                'status': 'COMPLETED', 'amount': {'value': '5.00', 'currency_code': 'EUR'},
+            }]}}],
+        }
+        send_confirmation = self.enterContext(patch('paypal_app.api.views.send_purchase_confirmation'))
+
+        for _ in range(2):
+            response = self.client.post(
+                reverse('paypal-capture-order'), {'orderID': 'EXISTING19'}, format='json', secure=True,
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {'status': 'success', 'invoice_number': '#000001'})
+
+        self.paypal.capture_order.assert_called_once_with('EXISTING19')
+        self.on_commit.assert_called_once()
+        self.assertTrue(self.on_commit.call_args.kwargs['robust'])
+        send_confirmation.assert_not_called()
+        self.on_commit.call_args.args[0]()
+        send_confirmation.assert_called_once_with(self.invoice, base_url='https://testserver/')
 
 
     def test_refuses_a_missing_or_canceled_invoice(self):
