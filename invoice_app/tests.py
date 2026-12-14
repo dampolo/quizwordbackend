@@ -3,10 +3,14 @@ from unittest.mock import patch
 from django.core import mail
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APISimpleTestCase
 
 from auth_app.models import User
-from invoice_app.models import AboChoice, Invoice, InvoiceType, PaymentStatus
+from invoice_app.credit_notes import send_credit_note_confirmation
+from invoice_app.models import AboChoice, ContractWithdrawal, Invoice, InvoiceType, PaymentStatus
+from invoice_app.pdf import invoice_template_name
 from invoice_app.purchase_confirmation import send_purchase_confirmation
 
 
@@ -40,7 +44,8 @@ class PurchaseConfirmationTests(SimpleTestCase):
     @override_settings(DEBUG=True)
     def test_paid_invoice_displays_the_payment_status_instead_of_payment_instructions(self):
         invoice = Invoice(invoice_status=PaymentStatus.PAID)
-        html = render_to_string('templates/invoice.html', {'invoice': invoice})
+        html = render_to_string(invoice_template_name(invoice), {'invoice': invoice})
+        self.assertIn('<title>Invoice</title>', html)
         self.assertIn('Der Rechnungsbetrag wurde bereits bezahlt.', html)
         self.assertNotIn('Bitte überweisen', html)
 
@@ -57,8 +62,87 @@ class PurchaseConfirmationTests(SimpleTestCase):
             invoice_status=PaymentStatus.REFUNDED,
             related_invoice=Invoice(invoice_number='#000123'),
         )
-        html = render_to_string('templates/invoice.html', {'invoice': credit_note})
+        html = render_to_string(invoice_template_name(credit_note), {'invoice': credit_note})
+        self.assertIn('<title>Stornorechnung</title>', html)
         self.assertIn('Stornorechnung Nr.: #000124', html)
         self.assertIn('Zur Rechnung #000123', html)
         self.assertIn('Der Rechnungsbetrag wurde über PayPal zurückerstattet.', html)
         self.assertNotIn('Bitte überweisen', html)
+
+
+class CreditNoteConfirmationTests(SimpleTestCase):
+    def test_sends_pdf_to_customer_once_after_a_failed_attempt(self):
+        credit_note = Invoice(
+            pk=12,
+            invoice_number='#000124',
+            customer=User(email='kunde@example.com'),
+            user_customer_number='QW000012',
+            invoice_type=InvoiceType.CREDIT_NOTE,
+            invoice_status=PaymentStatus.REFUNDED,
+            related_invoice=Invoice(invoice_number='#000123'),
+            notes='PayPal refund: REFUND123',
+        )
+        pdf = b'%PDF-credit-note'
+        base_url = 'https://testserver/'
+        # Exercise the send and retry logic with in-memory email and a mocked invoice row.
+        send = send_credit_note_confirmation.__wrapped__
+        with (
+            patch.object(Invoice.objects, 'select_for_update') as select_for_update,
+            patch.object(credit_note, 'save') as save,
+            patch('invoice_app.credit_notes.render_invoice_pdf', side_effect=[OSError, pdf]) as render,
+        ):
+            select_for_update.return_value.get.return_value = credit_note
+            with self.assertRaises(OSError):
+                send(credit_note.pk, base_url=base_url)
+            save.assert_not_called()
+            self.assertEqual(len(mail.outbox), 0)
+
+            send(credit_note.pk, base_url=base_url)
+            send(credit_note.pk, base_url=base_url)
+
+        save.assert_called_once_with(update_fields=['notes', 'updated_at'])
+        self.assertEqual(render.call_count, 2)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ['kunde@example.com'])
+        self.assertEqual(message.content_subtype, 'html')
+        self.assertIn('Deine Stornorechnung #000124 findest du als PDF im Anhang.', message.body)
+        self.assertIn('Deine Zahlung zur Rechnung #000123 wurde vollständig über PayPal zurückerstattet.', message.body)
+        self.assertEqual(message.attachments, [('credit_note_QW000012_#000124.pdf', pdf, 'application/pdf')])
+
+
+class ContractWithdrawalTests(APISimpleTestCase):
+    def test_receipt_template_displays_the_original_withdrawal(self):
+        html = render_to_string('templates/withdrawal.html', {
+            'withdrawal': ContractWithdrawal(
+                first_name='Erika', invoice_number='#000123', declaration='Ich widerrufe den Vertrag.',
+            ),
+            'received_at': '14.12.2026',
+        })
+        self.assertIn('<title>Eingangsbestätigung deines Widerrufs</title>', html)
+        self.assertIn('Ich widerrufe den Vertrag.', html)
+        self.assertNotIn('als PDF im Anhang', html)
+
+    def test_reuses_an_existing_withdrawal_with_different_email_case(self):
+        withdrawal = ContractWithdrawal(
+            pk=12, first_name='Erika', last_name='Muster',
+            email='Kunde@example.com', invoice_number='#000123', created_at=timezone.now(),
+        )
+        with (
+            patch.object(ContractWithdrawal.objects, 'filter') as filter_withdrawals,
+            patch.object(ContractWithdrawal.objects, 'get_or_create') as create,
+            patch('invoice_app.api.withdrawals.send_withdrawal_confirmation', return_value=True) as send,
+        ):
+            filter_withdrawals.return_value.order_by.return_value.first.return_value = withdrawal
+            response = self.client.post(
+                reverse('contract-withdrawal'),
+                {'first_name': 'Erika', 'last_name': 'Muster', 'email': 'KUNDE@example.com',
+                 'invoice_number': '#000123'},
+                format='json', secure=True,
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()['already_received'])
+        filter_withdrawals.assert_called_once_with(email__iexact='kunde@example.com', invoice_number='#000123')
+        create.assert_not_called()
+        send.assert_called_once_with(withdrawal.pk)

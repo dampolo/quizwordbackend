@@ -182,6 +182,9 @@ class ContractWithdrawal(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return f"{self.invoice_number}: {self.email} €"
+
 
 # Service for user, Premium or Pro
 class ServiceCatalog(models.Model):

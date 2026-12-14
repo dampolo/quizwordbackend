@@ -10,7 +10,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from invoice_app.credit_notes import create_paypal_credit_note
+from invoice_app.credit_notes import create_paypal_credit_note, send_credit_note_confirmation
 from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError
 
 
@@ -80,7 +80,7 @@ def reconcile_refund(client, refund_id):
     captured_amount, capture_currency = get_amount(capture)
     if capture_currency != refund_currency:
         raise PayPalError('The refund currency does not match the captured payment.')
-    create_paypal_credit_note(
+    return create_paypal_credit_note(
         order_id=order_id,
         refund_id=refund_id,
         captured_amount=captured_amount,
@@ -117,5 +117,7 @@ class PayPalRefundWebhookView(APIView):
         if not client.verify_webhook_signature(event_body, signature):
             raise PermissionDenied('Invalid PayPal webhook signature.')
 
-        reconcile_refund(client, refund_id)
+        credit_note = reconcile_refund(client, refund_id)
+        if credit_note is not None:
+            send_credit_note_confirmation(credit_note.pk, base_url=request.build_absolute_uri('/'))
         return Response(status=status.HTTP_204_NO_CONTENT)

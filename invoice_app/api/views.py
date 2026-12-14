@@ -12,7 +12,7 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
 from auth_app.models import User
 from invoice_app.models import AboChoice, Invoice, PaymentStatus, ServiceCatalog, Tax, DiscountCode
-from invoice_app.pdf import invoice_pdf_response
+from invoice_app.pdf import invoice_pdf_response, invoice_template_name
 
 from .serializer import InvoiceAmountsSerializer, InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, DiscountCodeSerializer
 from django.utils.translation import gettext_lazy as _
@@ -94,7 +94,7 @@ class InvoiceView(
     def preview(self, request, pk=None):
         invoice = self.get_object()
 
-        return render(request, 'templates/invoice.html', {
+        return render(request, invoice_template_name(invoice), {
             "invoice": invoice
         })
 

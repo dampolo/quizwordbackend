@@ -6,7 +6,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{% if invoice.invoice_type == "credit_note" %}Stornorechnung{% else %}Invoice{% endif %}</title>
+    <title>Invoice</title>
     <link rel="stylesheet" href="{% static 'styles/style.css' %}" />
   </head>
   <body>
@@ -21,18 +21,10 @@
           </div>
           {% comment %} <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" /> {% endcomment %}
           <div class="invoice-info">
-            {% if invoice.invoice_type == "credit_note" %}
-            <h2>STORNORECHNUNG</h2>
-            <p>Stornorechnung Nr.: {{ invoice.invoice_number }}</p>
-            <p>Zur Rechnung {{ invoice.related_invoice.invoice_number }}</p>
-            <p>Kundennr.: {{ invoice.user_customer_number }}</p>
-            <p>Ausstellungsdatum: {{ invoice.issue_date|date:"d.m.Y" }}</p>
-            {% else %}
             <h2>RECHNUNG</h2>
             <p>Rechnung Nr.: {{ invoice.invoice_number }}</p>
             <p>Kundennr.: {{ invoice.user_customer_number }}</p>
             <p>Date: {{ invoice.created_at|date:"d.m.Y" }}</p>
-            {% endif %}
           </div>
         </header>
 
@@ -74,9 +66,7 @@
         </div>
 
         <footer>
-          {% if invoice.invoice_type == "credit_note" and invoice.invoice_status == "refunded" %}
-          <p class="footer-p">Der Rechnungsbetrag wurde über PayPal zurückerstattet.</p>
-          {% elif invoice.invoice_status == "paid" %}
+          {% if invoice.invoice_status == "paid" %}
           <p class="footer-p">Der Rechnungsbetrag wurde bereits bezahlt.</p>
           {% else %}
           <p class="footer-p">

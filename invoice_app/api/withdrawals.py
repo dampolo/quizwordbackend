@@ -1,3 +1,4 @@
+from django.db.models import F
 from rest_framework import serializers, status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
@@ -31,16 +32,22 @@ class ContractWithdrawalView(APIView):
         serializer = ContractWithdrawalSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         fields = dict(serializer.validated_data)
-        email = fields.pop("email")
+        email = fields.pop("email").lower()
         invoice_number = fields.pop("invoice_number")
-        withdrawal, created = ContractWithdrawal.objects.get_or_create(
-            email=email,
+        withdrawal = ContractWithdrawal.objects.filter(
+            email__iexact=email,
             invoice_number=invoice_number,
-            defaults={
-                **fields,
-                "declaration": "Ich widerrufe den Vertrag zur angegebenen Rechnungsnummer.",
-            },
-        )
+        ).order_by(F("confirmation_sent_at").asc(nulls_last=True), "created_at", "pk").first()
+        created = False
+        if withdrawal is None:
+            withdrawal, created = ContractWithdrawal.objects.get_or_create(
+                email=email,
+                invoice_number=invoice_number,
+                defaults={
+                    **fields,
+                    "declaration": "Ich widerrufe den Vertrag zur angegebenen Rechnungsnummer.",
+                },
+            )
         if not created and any(getattr(withdrawal, field) != value for field, value in fields.items()):
             return Response(
                 {"detail": "Diese Anfrage wurde bereits mit anderen Angaben erfasst."},
@@ -49,6 +56,10 @@ class ContractWithdrawalView(APIView):
 
         confirmation_sent = send_withdrawal_confirmation(withdrawal.pk)
         return Response(
-            {"received_at": withdrawal.created_at, "confirmation_sent": confirmation_sent},
+            {
+                "received_at": withdrawal.created_at,
+                "confirmation_sent": confirmation_sent,
+                "already_received": not created,
+            },
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )

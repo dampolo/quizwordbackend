@@ -95,7 +95,8 @@ class ContractWithdrawalAdmin(admin.ModelAdmin):
 
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        return super().has_delete_permission(request, obj)
+        # return False
 
 
     @admin.action(permissions=["change"], description="Fehlende Eingangsbestätigungen senden")

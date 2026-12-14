@@ -1,10 +1,14 @@
+from django.conf import settings
+from django.core.mail import EmailMessage, get_connection
 from django.db import transaction
+from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
 from invoice_app.models import Invoice, InvoiceType, PaymentMethod, PaymentStatus
+from invoice_app.pdf import invoice_pdf_filename, render_invoice_pdf
 
 
 SNAPSHOT_FIELDS = (
@@ -15,6 +19,32 @@ SNAPSHOT_FIELDS = (
     'company_city', 'company_country', 'company_tax_number', 'company_email',
     'company_bank', 'company_bank_account', 'company_swift_code', 'company_logo',
 )
+EMAIL_SENT_NOTE_PREFIX = 'Credit note emailed at: '
+
+
+class EmailService:
+    @staticmethod
+    def send_credit_note(credit_note, *, base_url):
+        subject = f'Deine Stornorechnung {credit_note.invoice_number} von Quiz Word'
+        html_content = render_to_string('templates/withdrawal.html', {
+            'credit_note': credit_note,
+            'email_title': subject,
+        })
+        email_message = EmailMessage(
+            subject=subject,
+            body=html_content,
+            from_email=f'Quiz Word <{settings.DEFAULT_FROM_EMAIL}>',
+            to=[credit_note.customer.email],
+            connection=get_connection(timeout=10),
+        )
+        email_message.content_subtype = 'html'
+        email_message.attach(
+            invoice_pdf_filename(credit_note),
+            render_invoice_pdf(credit_note, base_url=base_url),
+            'application/pdf',
+        )
+        if not email_message.send():
+            raise RuntimeError(f'Credit note email for invoice {credit_note.pk} was not sent.')
 
 
 @transaction.atomic
@@ -69,3 +99,18 @@ def create_paypal_credit_note(*, order_id, refund_id, captured_amount, refunded_
         notes=f'PayPal refund: {refund_id}',
         **snapshot,
     )
+
+
+@transaction.atomic
+def send_credit_note_confirmation(credit_note_id, *, base_url):
+    credit_note = Invoice.objects.select_for_update().get(
+        pk=credit_note_id, invoice_type=InvoiceType.CREDIT_NOTE,
+        invoice_status=PaymentStatus.REFUNDED,
+    )
+    # Keep a durable send record with the existing refund note.
+    if any(line.startswith(EMAIL_SENT_NOTE_PREFIX) for line in credit_note.notes.splitlines()):
+        return
+
+    EmailService.send_credit_note(credit_note, base_url=base_url)
+    credit_note.notes = f'{credit_note.notes}\n{EMAIL_SENT_NOTE_PREFIX}{timezone.now().isoformat()}'
+    credit_note.save(update_fields=['notes', 'updated_at'])

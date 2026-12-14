@@ -267,6 +267,7 @@ class PayPalRefundWebhookTests(APISimpleTestCase):
             'supplementary_data': {'related_ids': {'order_id': 'ORDER123'}},
         }
         self.create_credit_note = self.enterContext(patch('paypal_app.api.refunds.create_paypal_credit_note'))
+        self.send_credit_note = self.enterContext(patch('paypal_app.api.refunds.send_credit_note_confirmation'))
 
 
     def post_refund(self):
@@ -283,6 +284,15 @@ class PayPalRefundWebhookTests(APISimpleTestCase):
             order_id='ORDER123', refund_id='REFUND123',
             captured_amount=Decimal('29.90'), refunded_amount=Decimal('29.90'),
         )
+        self.send_credit_note.assert_called_once_with(
+            self.create_credit_note.return_value.pk, base_url='https://testserver/',
+        )
+
+
+    def test_does_not_send_email_when_no_credit_note_was_created(self):
+        self.create_credit_note.return_value = None
+        self.assertEqual(self.post_refund().status_code, 204)
+        self.send_credit_note.assert_not_called()
 
 
     def test_rejects_an_invalid_signature(self):
