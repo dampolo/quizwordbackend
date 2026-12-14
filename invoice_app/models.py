@@ -160,6 +160,28 @@ class Invoice(models.Model):
     def __str__(self):
         return f"Invoice {self.invoice_number}"
 
+
+class ContractWithdrawal(models.Model):
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
+    email = models.EmailField(max_length=150)
+    invoice_number = models.CharField(max_length=50)
+    declaration = models.TextField()
+
+    # --- STATUS INFO ---
+    confirmation_sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email", "invoice_number"],
+                name="withdrawal_email_invoice_uniq",
+            ),
+        ]
+
+
 # Service for user, Premium or Pro
 class ServiceCatalog(models.Model):
     abo_choice = models.CharField(

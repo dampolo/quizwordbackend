@@ -3,8 +3,9 @@ from django.http import Http404
 from django.urls import path, reverse
 from django.utils.html import format_html
 
-from .models import DiscountCode, Invoice, ServiceCatalog, Tax
+from .models import ContractWithdrawal, DiscountCode, Invoice, ServiceCatalog, Tax
 from .pdf import invoice_pdf_response
+from .withdrawals import send_withdrawal_confirmation
 
 
 @admin.register(ServiceCatalog)
@@ -76,3 +77,29 @@ class TaxAdmin(admin.ModelAdmin):
     list_display = (
         "name", "percent", "active",
     )
+
+
+@admin.register(ContractWithdrawal)
+class ContractWithdrawalAdmin(admin.ModelAdmin):
+    list_display = ("invoice_number", "first_name", "last_name", "created_at", "confirmation_sent_at")
+    search_fields = ("invoice_number", "first_name", "last_name", "email")
+    ordering = ("-created_at",)
+    readonly_fields = (
+        "invoice_number", "first_name", "last_name", "email", "declaration",
+        "created_at", "updated_at", "confirmation_sent_at",
+    )
+    actions = ["resend_confirmation"]
+
+    def has_add_permission(self, request):
+        return False
+
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+    @admin.action(permissions=["change"], description="Fehlende Eingangsbestätigungen senden")
+    def resend_confirmation(self, request, queryset):
+        pending = queryset.filter(confirmation_sent_at__isnull=True).values_list("pk", flat=True)
+        sent = sum(send_withdrawal_confirmation(withdrawal_id) for withdrawal_id in pending)
+        self.message_user(request, f"Eingangsbestätigungen gesendet: {sent} von {len(pending)}.")
