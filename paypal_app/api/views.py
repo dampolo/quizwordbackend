@@ -108,7 +108,7 @@ def create_replacement_order(client, invoice):
 class CreateOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
-    # Create a PayPal order and a pending invoice with the same server-calculated total.
+    # Create a PayPal order and an invoice draft with the same server-calculated total.
     # self is this view instance. request contains the customer, selected plan, and optional discount code.
     def post(self, request):
         if request.user.role != User.ProfileType.CUSTOMER:
@@ -147,6 +147,7 @@ class CreateOrderView(APIView):
             business=business,
             paypal_order_id=order_data.validated_data['orderID'],
             customer=request.user,
+            issue_immediately=False,
             abo_choice=plan,
             payment_method=PaymentMethod.PAYPAL,
             invoice_status=PaymentStatus.PENDING,

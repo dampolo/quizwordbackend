@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import patch
 
 from django.core import mail
@@ -54,6 +55,27 @@ class PurchaseConfirmationTests(SimpleTestCase):
         invoice.invoice_status = PaymentStatus.PENDING
         html = render_to_string('templates/invoice.html', {'invoice': invoice})
         self.assertIn('Bitte überweisen', html)
+
+
+    @override_settings(DEBUG=True)
+    def test_invoice_uses_issue_date_and_marks_an_unissued_paypal_draft(self):
+        berlin = timezone.get_default_timezone()
+        invoice = Invoice(
+            paypal_order_id='ORDER123',
+            invoice_status=PaymentStatus.PENDING,
+            created_at=datetime(2026, 12, 14, 12, tzinfo=berlin),
+        )
+        html = render_to_string(invoice_template_name(invoice), {'invoice': invoice})
+        self.assertIn('<h2>RECHNUNGSENTWURF</h2>', html)
+        self.assertNotIn('Rechnungsdatum', html)
+
+        invoice.issue_date = datetime(2026, 12, 15, 12, tzinfo=berlin)
+        invoice.invoice_status = PaymentStatus.PAID
+        invoice.is_finalized = True
+        html = render_to_string(invoice_template_name(invoice), {'invoice': invoice})
+        self.assertIn('<h2>RECHNUNG</h2>', html)
+        self.assertIn('Rechnungsdatum: 15.12.2026', html)
+        self.assertNotIn('14.12.2026', html)
 
 
     @override_settings(DEBUG=True)

@@ -55,6 +55,7 @@ class CreateOrderDiscountTests(APISimpleTestCase):
         self.assertEqual(invoice['discount_amount'], Decimal('10.00'))
         self.assertEqual(invoice['discount_percentage'], Decimal('10.00'))
         self.assertEqual(invoice['invoice_status'], PaymentStatus.PENDING)
+        self.assertFalse(invoice['issue_immediately'])
         self.on_commit.assert_not_called()
 
 
@@ -183,6 +184,8 @@ class ResumeOrderTests(APISimpleTestCase):
         self.assertEqual(response.json(), {'status': 'paid', 'invoice_number': '#000001'})
         self.assertEqual(self.invoice.invoice_status, PaymentStatus.PAID)
         self.assertTrue(self.invoice.is_finalized)
+        self.assertIsNotNone(self.invoice.issue_date)
+        self.assertEqual(self.invoice.issue_date, self.invoice.paid_at)
         self.paypal.create_order.assert_not_called()
         self.paypal.capture_order.assert_not_called()
         self.on_commit.assert_called_once()
@@ -190,6 +193,8 @@ class ResumeOrderTests(APISimpleTestCase):
 
     def test_schedules_purchase_confirmation_only_for_the_first_successful_capture(self):
         """Schedule the receipt after commit and reuse the result on a capture retry."""
+        original_issue_date = timezone.now() - timedelta(days=1)
+        self.invoice.issue_date = original_issue_date
         self.paypal.get_order.return_value = {'id': 'EXISTING19', 'status': 'APPROVED'}
         self.paypal.capture_order.return_value = {
             'id': 'EXISTING19',
@@ -208,6 +213,7 @@ class ResumeOrderTests(APISimpleTestCase):
             self.assertEqual(response.json(), {'status': 'success', 'invoice_number': '#000001'})
 
         self.paypal.capture_order.assert_called_once_with('EXISTING19')
+        self.assertEqual(self.invoice.issue_date, original_issue_date)
         self.on_commit.assert_called_once()
         self.assertTrue(self.on_commit.call_args.kwargs['robust'])
         send_confirmation.assert_not_called()

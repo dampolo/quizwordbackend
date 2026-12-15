@@ -21,10 +21,12 @@
           </div>
           {% comment %} <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" /> {% endcomment %}
           <div class="invoice-info">
-            <h2>RECHNUNG</h2>
+            <h2>{% if invoice.paypal_order_id and not invoice.issue_date %}RECHNUNGSENTWURF{% else %}RECHNUNG{% endif %}</h2>
             <p>Rechnung Nr.: {{ invoice.invoice_number }}</p>
             <p>Kundennr.: {{ invoice.user_customer_number }}</p>
-            <p>Date: {{ invoice.created_at|date:"d.m.Y" }}</p>
+            {% if invoice.issue_date %}
+            <p>Rechnungsdatum: {{ invoice.issue_date|date:"d.m.Y" }}</p>
+            {% endif %}
             {% if invoice.paid_at %}
             <p>Leistungsdatum: {{ invoice.paid_at|date:"d.m.Y" }}</p>
             {% endif %}
@@ -77,6 +79,8 @@
         <footer>
           {% if invoice.invoice_status == "paid" %}
           <p class="footer-p">Der Rechnungsbetrag wurde bereits bezahlt.</p>
+          {% elif invoice.paypal_order_id and not invoice.issue_date %}
+          <p class="footer-p">Die Rechnung wird nach bestätigter Zahlung ausgestellt.</p>
           {% else %}
           <p class="footer-p">
             Bitte überweisen Sie den Gesamtbetrag innerhalb von 14 Tagen nach Erhalt dieser Rechnung. Zahlungen können per Banküberweisung oder in Kryptowährung erfolgen. 

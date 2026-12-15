@@ -68,7 +68,7 @@ def discount_percentage_for_code(code):
 
 
 @transaction.atomic
-def create_invoice(*, business, customer, **validated_data):
+def create_invoice(*, business, customer, issue_immediately=True, **validated_data):
     # Assign the invoice number and save a snapshot of the customer and company details.
     company = Company.objects.select_for_update().first()
 
@@ -81,7 +81,7 @@ def create_invoice(*, business, customer, **validated_data):
         customer=customer,
         invoice_number=GenerateInvoiceNumber.generate_invoice_number(),
 
-        issue_date=timezone.now(),
+        issue_date=timezone.now() if issue_immediately else None,
 
         # CUSTOMER SNAPSHOT
         user_customer_id=customer.id,
