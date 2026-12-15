@@ -21,8 +21,8 @@
           </div>
           {% comment %} <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" /> {% endcomment %}
           <div class="invoice-info">
-            <h2>STORNORECHNUNG</h2>
-            <p>Stornorechnung Nr.: {{ invoice.invoice_number }}</p>
+            <h2>GUTSCHRIFT</h2>
+            <p>Gutschrift Nr.: {{ invoice.invoice_number }}</p>
             <p>Zur Rechnung {{ invoice.related_invoice.invoice_number }}</p>
             <p>Kundennr.: {{ invoice.user_customer_number }}</p>
             <p>Ausstellungsdatum: {{ invoice.issue_date|date:"d.m.Y" }}</p>
@@ -30,7 +30,7 @@
         </header>
 
         <div class="bill-to">
-          <h3>Rechnung an:</h3>
+          <h3>Gutschrift an:</h3>
           <address>
             <strong>{{ invoice.user_customer_first_name }} {{ invoice.user_customer_last_name }}</strong><br />
             {{ invoice.user_customer_street }} {{ invoice.user_customer_street_number }}<br />

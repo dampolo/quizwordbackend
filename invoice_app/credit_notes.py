@@ -27,7 +27,7 @@ class EmailService:
     # credit_note is the saved Invoice record. base_url resolves relative URLs used during PDF rendering.
     @staticmethod
     def send_credit_note(credit_note, *, base_url):
-        subject = f'Deine Stornorechnung {credit_note.invoice_number} von Quiz Word'
+        subject = f'Deine Gutschrift {credit_note.invoice_number} von Quiz Word'
         html_content = render_to_string('templates/withdrawal.html', {
             'credit_note': credit_note,
             'email_title': subject,

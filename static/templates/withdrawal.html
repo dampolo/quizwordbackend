@@ -31,7 +31,7 @@
                     <p>Hallo {{ credit_note.user_customer_first_name }},</p>
                   {% endif %}
                   <p>Deine Zahlung zur Rechnung {{ credit_note.related_invoice.invoice_number }} wurde vollständig über PayPal zurückerstattet.</p>
-                  <p>Deine Stornorechnung {{ credit_note.invoice_number }} findest du als PDF im Anhang.</p>
+                  <p>Deine Gutschrift {{ credit_note.invoice_number }} findest du als PDF im Anhang.</p>
                 {% else %}
                   <p>Hallo {{ withdrawal.first_name }},</p>
 

@@ -65,8 +65,8 @@ class PurchaseConfirmationTests(SimpleTestCase):
             related_invoice=Invoice(invoice_number='#000123'),
         )
         html = render_to_string(invoice_template_name(credit_note), {'invoice': credit_note})
-        self.assertIn('<title>Stornorechnung</title>', html)
-        self.assertIn('Stornorechnung Nr.: #000124', html)
+        self.assertIn('<title>Gutschrift</title>', html)
+        self.assertIn('Gutschrift Nr.: #000124', html)
         self.assertIn('Zur Rechnung #000123', html)
         self.assertIn('Der Rechnungsbetrag wurde über PayPal zurückerstattet.', html)
         self.assertNotIn('Bitte überweisen', html)
@@ -108,7 +108,7 @@ class CreditNoteConfirmationTests(SimpleTestCase):
         message = mail.outbox[0]
         self.assertEqual(message.to, ['kunde@example.com'])
         self.assertEqual(message.content_subtype, 'html')
-        self.assertIn('Deine Stornorechnung #000124 findest du als PDF im Anhang.', message.body)
+        self.assertIn('Deine Gutschrift #000124 findest du als PDF im Anhang.', message.body)
         self.assertIn('Deine Zahlung zur Rechnung #000123 wurde vollständig über PayPal zurückerstattet.', message.body)
         self.assertEqual(message.attachments, [('credit_note_QW000012_#000124.pdf', pdf, 'application/pdf')])
 

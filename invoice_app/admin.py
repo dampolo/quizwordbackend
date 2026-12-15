@@ -29,7 +29,7 @@ class DiscountCodeAdmin(admin.ModelAdmin):
 @admin.register(Invoice)
 class InvoiceAdmin(admin.ModelAdmin):
     list_display = (
-        "invoice_number", "gross_amount", "payment_method", "paypal_order_id", "abo_choice", "invoice_status", "is_finalized", "issue_date",
+        "invoice_number", "invoice_type", "related_invoice", "gross_amount", "payment_method", "paypal_order_id", "abo_choice", "invoice_status", "is_finalized", "issue_date",
         "pdf_download_link",
     )
     list_filter = ("invoice_status", "is_finalized")
@@ -48,7 +48,7 @@ class InvoiceAdmin(admin.ModelAdmin):
     @admin.display(description="PDF")
     def pdf_download_link(self, invoice):
         url = reverse("admin:invoice_app_invoice_pdf", args=[invoice.pk])
-        return format_html('<a href="{}">PDF herunterladen</a>', url)
+        return format_html('<a href="{}">PDF</a>', url)
 
 
     def download_pdf(self, request, invoice_id):
