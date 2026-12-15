@@ -11,6 +11,8 @@ from invoice_app.models import ContractWithdrawal
 logger = logging.getLogger(__name__)
 
 
+# Send the withdrawal receipt and remember when it was sent for future submissions.
+# withdrawal_id is the primary key of the saved withdrawal and identifies its email recipient.
 @transaction.atomic
 def send_withdrawal_confirmation(withdrawal_id):
     withdrawal = ContractWithdrawal.objects.select_for_update().get(pk=withdrawal_id)

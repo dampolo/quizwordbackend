@@ -23,6 +23,8 @@ EMAIL_SENT_NOTE_PREFIX = 'Credit note emailed at: '
 
 
 class EmailService:
+    # Render the credit note as a PDF and attach it to the email sent to the customer's account address.
+    # credit_note is the saved Invoice record. base_url resolves relative URLs used during PDF rendering.
     @staticmethod
     def send_credit_note(credit_note, *, base_url):
         subject = f'Deine Stornorechnung {credit_note.invoice_number} von Quiz Word'
@@ -47,6 +49,9 @@ class EmailService:
             raise RuntimeError(f'Credit note email for invoice {credit_note.pk} was not sent.')
 
 
+# Create a credit note for a confirmed full refund, or return the existing note on a repeated webhook.
+# order_id identifies the PayPal order linked to the original invoice. refund_id identifies the refund.
+# captured_amount is the amount originally collected. refunded_amount is the amount PayPal returned.
 @transaction.atomic
 def create_paypal_credit_note(*, order_id, refund_id, captured_amount, refunded_amount):
     """Create a single credit note for a confirmed full PayPal refund."""
@@ -101,6 +106,8 @@ def create_paypal_credit_note(*, order_id, refund_id, captured_amount, refunded_
     )
 
 
+# Lock the credit note while sending its email and record a successful send to prevent repeat sends.
+# credit_note_id is the saved credit note's primary key. base_url is passed to the PDF renderer.
 @transaction.atomic
 def send_credit_note_confirmation(credit_note_id, *, base_url):
     credit_note = Invoice.objects.select_for_update().get(

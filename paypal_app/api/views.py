@@ -19,9 +19,8 @@ from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, PayPal
 
 from .serializer import CaptureOrderSerializer, CreateOrderSerializer, ResumeOrderSerializer
 
-
+# Return the configured business user after checking that company details exist.
 def get_invoice_issuer():
-    """Return the configured business user after checking that company details exist."""
     business = User.objects.filter(
         role=User.ProfileType.BUSINESS,
         is_superuser=True,
@@ -32,8 +31,9 @@ def get_invoice_issuer():
     return business
 
 
+# Verify that a completed capture matches the invoice order, amount, and currency.
+# payment is PayPal's order response, including the capture. invoice is the matching local invoice.
 def verify_payment(payment, invoice):
-    """Verify that a completed capture matches the invoice order, amount, and currency."""
     if payment.get('id') != invoice.paypal_order_id:
         raise PayPalError()
     if payment.get('status') != 'COMPLETED':
@@ -54,8 +54,10 @@ def verify_payment(payment, invoice):
             'Captured amount or currency does not match the order.')
 
 
+# Verify the capture and send a purchase receipt after the payment commits.
+# invoice is the local invoice to mark as paid. payment is PayPal's order response with the capture.
+# base_url is used to resolve relative URLs when rendering the invoice PDF for the receipt email.
 def finalize_invoice_payment(invoice, payment, *, base_url):
-    """Verify the capture and send a purchase receipt after the payment commits."""
     verify_payment(payment, invoice)
     issued_at = timezone.now()
     invoice.invoice_status = PaymentStatus.PAID
@@ -73,8 +75,9 @@ def finalize_invoice_payment(invoice, payment, *, base_url):
     )
 
 
+# Raise ValidationError unless the invoice is open and payable via PayPal.
+# invoice is the local invoice whose type, payment method, status, and total are checked.
 def validate_payable_invoice(invoice):
-    """Raise ValidationError unless the invoice is open and payable via PayPal."""
     if (
         invoice.invoice_type != InvoiceType.INVOICE
         or invoice.payment_method != PaymentMethod.PAYPAL
@@ -84,9 +87,10 @@ def validate_payable_invoice(invoice):
         raise ValidationError('This invoice cannot be paid with PayPal.')
 
 
+# Create a replacement PayPal order and store its ID on the existing invoice.
+# Reuse the same request ID when PayPal times out while creating this replacement.
+# client is an authenticated PayPalClient. invoice supplies the total and the previous PayPal order ID.
 def create_replacement_order(client, invoice):
-    """Create a replacement PayPal order and store its ID on the existing invoice."""
-    # Reuse the same request ID when PayPal times out while creating this replacement.
     request_id = str(uuid5(
         NAMESPACE_URL, f'quizword/paypal/resume/{invoice.pk}/{invoice.paypal_order_id}',
     ))
@@ -100,11 +104,13 @@ def create_replacement_order(client, invoice):
     return invoice.paypal_order_id
 
 
+# Start PayPal checkout for a signed-in customer by creating an order and a pending invoice.
 class CreateOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
+    # Create a PayPal order and a pending invoice with the same server-calculated total.
+    # self is this view instance. request contains the customer, selected plan, and optional discount code.
     def post(self, request):
-        """Create a PayPal order and a pending invoice with the same server-calculated total."""
         if request.user.role != User.ProfileType.CUSTOMER:
             raise PermissionDenied('Only customers can place orders.')
 
@@ -148,12 +154,12 @@ class CreateOrderView(APIView):
         )
         return Response({'orderID': order_id, 'invoice_number': invoice.invoice_number})
 
-# Finaly step
-
-
+# Complete checkout after buyer approval by capturing or verifying the PayPal payment.
 class CaptureOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
+    # Keep the customer and invoice locks until the transaction commits to serialize capture attempts.
+    # self is this view instance. request contains the signed-in customer and PayPal orderID.
     @transaction.atomic
     def post(self, request):
         """Lock the customer's invoice, capture or verify payment, and finalize it."""
@@ -191,9 +197,12 @@ class CaptureOrderView(APIView):
         return Response({'status': 'success', 'invoice_number': invoice.invoice_number})
 
 
+# Resume checkout from an existing invoice and determine the next step from its PayPal order status.
 class ResumeOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
+    # Use the saved invoice to resume checkout even when the browser no longer has the PayPal order ID.
+    # self is this view instance. request contains the signed-in customer and the local invoice_id.
     @transaction.atomic
     def post(self, request):
         """Prepare or reconcile the customer's existing PayPal invoice."""

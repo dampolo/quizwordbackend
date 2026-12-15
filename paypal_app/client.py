@@ -20,6 +20,8 @@ class PayPalOrderExpired(PayPalError):
     pass
 
 
+# Extract the single capture, which represents the collected payment in a PayPal order.
+# payment is the full PayPal order response, including its purchase units.
 def get_order_capture(payment):
     """Return the single capture or raise PayPalError for a malformed order."""
     try:
@@ -33,6 +35,7 @@ def get_order_capture(payment):
 
 
 class PayPalClient:
+    # Initialize this client instance (self), select Sandbox or Live, and obtain an OAuth access token.
     def __init__(self):
         """Select the PayPal environment and obtain an access token."""
         if not settings.PAYPAL_CLIENT_ID or not settings.PAYPAL_CLIENT_SECRET:
@@ -51,6 +54,9 @@ class PayPalClient:
             raise PayPalError()
         self.headers = {'Authorization': f'Bearer {token}'}
 
+    # Send an API request using this client instance (self).
+    # method is the HTTP verb and path is the endpoint relative to the configured PayPal base URL.
+    # kwargs carries request options such as headers, authentication, query parameters, or the body.
     def _request(self, method, path, **kwargs):
         """Send an API request and translate PayPal failures, including expired orders."""
         try:
@@ -78,6 +84,8 @@ class PayPalClient:
             raise PayPalError()
         return result
 
+    # Create an order through this PayPal client (self).
+    # amount is the gross total in euros. request_id is an optional ID reused when retrying the same request.
     def create_order(self, amount, *, request_id=None):
         """Create a EUR order with an optional request ID for safe retries."""
         headers = self.headers
@@ -96,10 +104,14 @@ class PayPalClient:
             },
         )
 
+    # Read order details using this PayPal client (self).
+    # order_id is PayPal's identifier for the order and is stored on the original invoice.
     def get_order(self, order_id):
         """Fetch a PayPal order and its current status by ID."""
         return self._request('GET', f'/v2/checkout/orders/{order_id}', headers=self.headers)
 
+    # Collect payment for an approved order using this PayPal client (self).
+    # order_id identifies the order that the buyer approved.
     def capture_order(self, order_id):
         """Capture an approved order with a request ID tied to that order."""
         return self._request(
@@ -109,6 +121,8 @@ class PayPalClient:
         )
 
 
+    # Ask PayPal to verify the notification using this authenticated client (self).
+    # event_body contains the raw HTTP body bytes. signature contains values from the PayPal headers.
     def verify_webhook_signature(self, event_body, signature):
         """Verify a webhook against the listener ID registered with PayPal."""
         metadata = json.dumps({**signature, 'webhook_id': settings.PAYPAL_WEBHOOK_ID}).encode()
@@ -122,16 +136,22 @@ class PayPalClient:
         return result.get('verification_status') == 'SUCCESS'
 
 
+    # Fetch the current refund details using this PayPal client (self).
+    # refund_id identifies the refund to check, including its status and amount.
     def get_refund(self, refund_id):
         """Fetch the current status and amount of an existing refund."""
         return self._request('GET', f'/v2/payments/refunds/{refund_id}', headers=self.headers)
 
 
+    # Fetch the original collected payment using this PayPal client (self).
+    # capture_id identifies the captured payment that the refund refers to.
     def get_capture(self, capture_id):
         """Fetch a capture and its association with the original order."""
         return self._request('GET', f'/v2/payments/captures/{capture_id}', headers=self.headers)
 
 
+    # Request a full refund using this PayPal client (self). Retries reuse the same request ID.
+    # capture_id identifies the original collected payment to refund.
     def refund_capture(self, capture_id):
         """Request a full refund using the same PayPal request ID on retries."""
         request_id = str(uuid5(NAMESPACE_URL, f'quizword/paypal/full-refund/{capture_id}'))

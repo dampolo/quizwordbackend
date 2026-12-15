@@ -42,6 +42,8 @@ class ContractWithdrawalView(APIView):
     parser_classes = [JSONParser]
     throttle_classes = [ContractWithdrawalThrottle]
 
+    # Handle a submission from the public withdrawal form.
+    # self is this view instance. request contains the submitted names, email, and invoice number.
     def post(self, request):
         serializer = ContractWithdrawalSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -52,6 +54,9 @@ class InvoiceWithdrawalView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser]
 
+    # Handle a withdrawal started from the customer's invoice list.
+    # self is this view instance. request contains the signed-in customer and submitted names.
+    # invoice_id is the database ID from the URL. The invoice must be paid and belong to this customer.
     def post(self, request, invoice_id):
         if request.user.role != User.ProfileType.CUSTOMER:
             raise PermissionDenied()
@@ -68,6 +73,9 @@ class InvoiceWithdrawalView(APIView):
         }, invoice=invoice)
 
 
+# Record the withdrawal, send the receipt email, and request a PayPal refund when eligible.
+# fields contains the customer's first name, last name, email, and invoice number.
+# invoice is the verified paid invoice for a signed-in submission, or None for the public form.
 def record_withdrawal(fields, *, invoice=None):
     email = fields.pop("email").lower()
     invoice_number = fields.pop("invoice_number")

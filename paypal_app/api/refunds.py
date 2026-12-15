@@ -25,6 +25,8 @@ SIGNATURE_HEADERS = {
 }
 
 
+# Find the parent ID in an "up" link without making another HTTP request.
+# resource is a PayPal refund or capture response. expected_path is the allowed URL path prefix.
 def get_parent_id(resource, expected_path):
     """Extract the parent ID from a PayPal link without requesting that URL."""
     for link in resource.get('links') or []:
@@ -37,6 +39,8 @@ def get_parent_id(resource, expected_path):
     return None
 
 
+# Read the amount as a Decimal and return it together with its currency code.
+# resource is a PayPal refund or capture response containing an amount object.
 def get_amount(resource):
     """Read a positive finite amount from a PayPal resource."""
     try:
@@ -49,6 +53,8 @@ def get_amount(resource):
     return value, currency
 
 
+# Look up the original PayPal capture, verify its amount and currency, and request a full refund.
+# invoice is the customer's paid original invoice, which provides the PayPal order ID and gross total.
 def request_invoice_refund(invoice):
     """Refund a verified invoice and let the signed webhook issue its credit note."""
     if invoice.credit_notes.filter(
@@ -89,6 +95,8 @@ def request_invoice_refund(invoice):
     return 'review'
 
 
+# After signature verification, look up the refund and its original payment before issuing a credit note.
+# client is an authenticated PayPalClient. refund_id comes from the PayPal webhook event.
 def reconcile_refund(client, refund_id):
     """Resolve a confirmed PayPal refund to its capture and QuizWord order."""
     refund = client.get_refund(refund_id)
@@ -134,6 +142,8 @@ class PayPalRefundWebhookView(APIView):
     permission_classes = [AllowAny]
     parser_classes = [JSONParser]
 
+    # Receive the PayPal refund webhook, verify its signature, and send the resulting credit note.
+    # self is this view instance. request carries the original event body and PayPal signature headers.
     def post(self, request):
         """Process a refund notification only after PayPal verifies the signature."""
         event_body = request.body
