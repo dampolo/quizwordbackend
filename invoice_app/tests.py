@@ -79,6 +79,19 @@ class PurchaseConfirmationTests(SimpleTestCase):
 
 
     @override_settings(DEBUG=True)
+    def test_invoice_displays_the_saved_owner_name_below_the_company_name(self):
+        invoice = Invoice(company_name='Quiz Word', company_first_name='Erika', company_last_name='Muster')
+
+        html = render_to_string(invoice_template_name(invoice), {'invoice': invoice})
+
+        self.assertRegex(html, r'<h1>Quiz Word</h1>\s*<p>Erika Muster</p>')
+
+        invoice.company_last_name = ''
+        html = render_to_string(invoice_template_name(invoice), {'invoice': invoice})
+        self.assertNotIn('Erika', html)
+
+
+    @override_settings(DEBUG=True)
     def test_credit_note_displays_the_original_invoice_number_and_refund(self):
         credit_note = Invoice(
             invoice_number='#000124',

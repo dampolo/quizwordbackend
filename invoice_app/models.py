@@ -111,6 +111,8 @@ class Invoice(models.Model):
 
     # --- COMPANY SNAPSHOT ---
     company_name = models.CharField(max_length=255)
+    company_first_name = models.CharField(max_length=150, blank=True)
+    company_last_name = models.CharField(max_length=150, blank=True)
     company_street = models.CharField(max_length=255)
     company_street_number = models.CharField(max_length=20)
     company_postcode = models.CharField(max_length=10)

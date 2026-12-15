@@ -16,8 +16,10 @@ class CompanyAPITests(TestCase):
         self.client.force_authenticate(user=SimpleNamespace(is_authenticated=True, is_superuser=True))
         self.payload = {
             'name': 'Example GmbH', 'street': 'Hauptstrasse', 'street_number': '1',
-            'postcode': '10115', 'city': 'Berlin', 'owner_name': 'Example Owner',
+            'postcode': '10115', 'city': 'Berlin', 'country': 'Deutschland',
+            'first_name': 'Erika', 'last_name': 'Muster',
             'tax_number': 'DE123456789', 'founding': '2000', 'email': 'office@example.com',
+            'phone': '+49 30 1234567',
             'bank': 'Example Bank', 'bank_account': 'DE44500105175407324931',
             'swift_code': 'DEUTDEFF',
         }
@@ -38,12 +40,17 @@ class CompanyAPITests(TestCase):
         created = self.client.post(self.url, self.payload, format='json')
         self.assertEqual(created.status_code, 201, created.data)
         self.assertEqual(created.data['name'], self.payload['name'])
+        self.assertEqual(created.data['first_name'], self.payload['first_name'])
+        self.assertEqual(created.data['last_name'], self.payload['last_name'])
         self.assertEqual(self.client.get(self.url).data, created.data)
         self.assertEqual(self.client.post(self.url, self.payload, format='json').status_code, 409)
-        updated = self.client.patch(self.url, {'name': 'Updated GmbH'}, format='json')
+        updated = self.client.patch(self.url, {'name': 'Updated GmbH', 'first_name': 'Eva'}, format='json')
         self.assertEqual(updated.status_code, 200)
         self.assertEqual(updated.data, {'message': 'Die Daten wurden aktualisiert.'})
-        self.assertEqual(Company.objects.get().name, 'Updated GmbH')
+        company = Company.objects.get()
+        self.assertEqual(company.name, 'Updated GmbH')
+        self.assertEqual(company.first_name, 'Eva')
+        self.assertEqual(company.last_name, self.payload['last_name'])
         self.assertEqual(self.client.delete(self.url).status_code, 204)
         self.assertEqual(self.client.delete(self.url).status_code, 404)
         self.assertEqual(self.client.post(self.url, self.payload, format='json').status_code, 201)

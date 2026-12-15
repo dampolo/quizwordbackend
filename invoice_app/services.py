@@ -96,6 +96,8 @@ def create_invoice(*, business, customer, issue_immediately=True, **validated_da
 
         # COMPANY SNAPSHOT
         company_name=company.name,
+        company_first_name=company.first_name,
+        company_last_name=company.last_name,
         company_street=company.street,
         company_street_number=company.street_number,
         company_postcode=company.postcode,

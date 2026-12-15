@@ -18,7 +18,8 @@ class CompanySerializer(serializers.ModelSerializer):
             'postcode',
             'city',
             'country',
-            'owner_name',
+            'first_name',
+            'last_name',
             'tax_number',
             'founding',
             'email',
@@ -96,7 +97,7 @@ class CompanySerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         for key, value in attrs.items():
-            if isinstance(value, str) and not value.strip():
+            if key not in ('first_name', 'last_name') and isinstance(value, str) and not value.strip():
                 raise serializers.ValidationError({key: 'This field cannot be empty.'})
         return attrs
 

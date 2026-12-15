@@ -15,6 +15,9 @@
         <header class="invoice-header">
           <div class="company-info">
             <h1>{{ invoice.company_name }}</h1>
+            {% if invoice.company_first_name and invoice.company_last_name %}
+            <p>{{ invoice.company_first_name }} {{ invoice.company_last_name }}</p>
+            {% endif %}
             <p>
               {{ invoice.company_street }} {{ invoice.company_street_number }}<br />{{ invoice.company_postcode }} {{ invoice.company_city }}
               {% if invoice.company_country %}<br />{{ invoice.company_country }}{% endif %}
