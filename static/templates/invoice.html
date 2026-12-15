@@ -25,6 +25,9 @@
             <p>Rechnung Nr.: {{ invoice.invoice_number }}</p>
             <p>Kundennr.: {{ invoice.user_customer_number }}</p>
             <p>Date: {{ invoice.created_at|date:"d.m.Y" }}</p>
+            {% if invoice.paid_at %}
+            <p>Leistungsdatum: {{ invoice.paid_at|date:"d.m.Y" }}</p>
+            {% endif %}
           </div>
         </header>
 
@@ -54,15 +57,21 @@
 
         <div class="totals">
           <p>
-            <span>Paketpreis:</span> <span>{{ invoice.base_net_amount }} €</span>
+            <span>Nettoentgelt{% if invoice.discount_amount %} nach Rabatt{% endif %}:</span>
+            <span>{{ invoice.net_amount }} €</span>
           </p>
           <p>
             <span>MwSt. ({{ invoice.tax_percentage }} %):</span> <span>{{ invoice.tax_amount }} €</span>
           </p>
-          <p>
-            <span>Rabat({{ invoice.discount_percentage }})</span> <span>{{ invoice.discount_amount }} €</span>
-          </p>
           <h3><span>Gesamt:</span> <span>{{ invoice.gross_amount }} €</span></h3>
+          {% if invoice.discount_amount %}
+          <p>
+            <span>Paketpreis netto vor Rabatt:</span> <span>{{ invoice.base_net_amount }} €</span>
+          </p>
+          <p>
+            <span>Bruttorabatt ({{ invoice.discount_percentage }} %):</span> <span>{{ invoice.discount_amount }} €</span>
+          </p>
+          {% endif %}
         </div>
 
         <footer>
