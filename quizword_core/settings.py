@@ -43,6 +43,7 @@ PAYPAL_CLIENT_SECRET = env('PAYPAL_CLIENT_SECRET', default='')
 PAYPAL_WEBHOOK_ID = env('PAYPAL_WEBHOOK_ID', default='')
 PAYPAL_BASE_URL = env.bool('PAYPAL_BASE_URL', default=False)
 PAYPAL_LIVE = env.bool("PAYPAL_LIVE", default=False)
+PAYPAL_AUTO_REFUND = env.bool("PAYPAL_AUTO_REFUND", default=not PAYPAL_LIVE)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env.bool("DEBUG", default=False)

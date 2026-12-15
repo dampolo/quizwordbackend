@@ -2,12 +2,12 @@
 
 @font-face {
   font-family: "Montserrat";
-  src: url("/static/fonts/Montserrat/Montserrat-Italic-VariableFont_wght.ttf") format("truetype");
+  src: url("../fonts/Montserrat/Montserrat-Italic-VariableFont_wght.ttf") format("truetype");
 }
 
 @font-face {
   font-family: "Roboto";
-  src: url("/static/fonts/Roboto/Roboto-Italic-VariableFont_wdth,wght.ttf") format("truetype");
+  src: url("../fonts/Roboto/Roboto-Italic-VariableFont_wdth,wght.ttf") format("truetype");
 }
 
 @page {

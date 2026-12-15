@@ -11,7 +11,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from invoice_app.credit_notes import create_paypal_credit_note, send_credit_note_confirmation
-from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError
+from invoice_app.models import InvoiceType, PaymentStatus
+from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, get_order_capture
 
 
 PAYPAL_ID = re.compile(r'[A-Za-z0-9]{1,64}')
@@ -46,6 +47,46 @@ def get_amount(resource):
     if not value.is_finite() or value <= 0:
         raise PayPalError('PayPal returned an invalid amount.')
     return value, currency
+
+
+def request_invoice_refund(invoice):
+    """Refund a verified invoice and let the signed webhook issue its credit note."""
+    if invoice.credit_notes.filter(
+        invoice_type=InvoiceType.CREDIT_NOTE, invoice_status=PaymentStatus.REFUNDED,
+    ).exists():
+        return 'refunded'
+    if not invoice.paypal_order_id:
+        return 'review'
+    if not settings.PAYPAL_WEBHOOK_ID:
+        raise PayPalError('The PayPal webhook ID is not configured.')
+
+    client = PayPalClient()
+    order = client.get_order(invoice.paypal_order_id)
+    if order.get('id') != invoice.paypal_order_id or order.get('status') != 'COMPLETED':
+        return 'review'
+
+    capture = get_order_capture(order)
+    capture_id = capture.get('id')
+    if not isinstance(capture_id, str) or not PAYPAL_ID.fullmatch(capture_id):
+        raise PayPalError('PayPal returned an invalid capture ID.')
+
+    invoice_amount = (invoice.gross_amount, PAYPAL_CURRENCY)
+    if get_amount(capture) != invoice_amount:
+        return 'review'
+    if capture.get('status') == 'REFUNDED':
+        return 'processing'
+    if capture.get('status') != 'COMPLETED':
+        return 'review'
+
+    refunds = order['purchase_units'][0]['payments'].get('refunds') or []
+    for refund in refunds:
+        if refund.get('status') in ('COMPLETED', 'PENDING'):
+            return 'processing' if get_amount(refund) == invoice_amount else 'review'
+
+    refund = client.refund_capture(capture_id)
+    if refund.get('status') in ('COMPLETED', 'PENDING') and get_amount(refund) == invoice_amount:
+        return 'processing'
+    return 'review'
 
 
 def reconcile_refund(client, refund_id):

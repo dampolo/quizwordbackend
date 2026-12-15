@@ -7,19 +7,29 @@ from invoice_app.services import create_invoice, discount_percentage_for_code, i
 
 
 class InvoiceAmountsSerializer(serializers.Serializer):
-    abo_choice = serializers.ChoiceField(choices=AboChoice.choices, write_only=True)
-    discount_code = serializers.CharField(max_length=50, required=False, write_only=True)
-    tax_percentage = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
-    tax_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
-    gross_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
-    net_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
-    discount_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
-    discount_percentage = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    abo_choice = serializers.ChoiceField(
+        choices=AboChoice.choices, write_only=True)
+    discount_code = serializers.CharField(
+        max_length=50, required=False, write_only=True)
+    tax_percentage = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
+    tax_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
+    gross_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
+    net_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
+    discount_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
+    discount_percentage = serializers.DecimalField(
+        max_digits=10, decimal_places=2, read_only=True)
 
     def validate(self, attrs):
         # Add the calculated totals to the preview after validating its discount code.
-        discount_percentage = discount_percentage_for_code(attrs.get('discount_code'))
-        attrs.update(invoice_amounts_for_plan(attrs['abo_choice'], discount_percentage=discount_percentage))
+        discount_percentage = discount_percentage_for_code(
+            attrs.get('discount_code'))
+        attrs.update(invoice_amounts_for_plan(
+            attrs['abo_choice'], discount_percentage=discount_percentage))
         return attrs
 
 
@@ -29,6 +39,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
         queryset=User.objects.filter(role=User.ProfileType.CUSTOMER),
         write_only=True,
     )
+
+    related_invoice = serializers.CharField(source="related_invoice.invoice_number",
+                                            read_only=True,
+                                            allow_null=True,)
 
     class Meta:
         model = Invoice
@@ -109,7 +123,6 @@ class InvoiceSerializer(serializers.ModelSerializer):
         attrs.update(invoice_amounts_for_plan(attrs['abo_choice']))
         return attrs
 
-
     def create(self, validated_data):
         # Use the signed-in business account as the issuer for the selected customer.
         request = self.context['request']
@@ -137,6 +150,8 @@ class TaxSerializer(serializers.ModelSerializer):
         read_only_fields = ['id']
 
 # Customer can see all his invoices.
+
+
 class CustomerInvoiceSerializer(serializers.ModelSerializer):
     service_name = serializers.SerializerMethodField()
 
@@ -151,6 +166,7 @@ class CustomerInvoiceSerializer(serializers.ModelSerializer):
     def get_service_name(self, obj):
         # Display the plan label from the invoice's stored subscription choice.
         return obj.get_abo_choice_display()
+
 
 class DiscountCodeSerializer(serializers.ModelSerializer):
     # is_valid exists only in the API response

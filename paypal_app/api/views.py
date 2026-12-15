@@ -15,7 +15,7 @@ from company_app.models import Company
 from invoice_app.models import Invoice, InvoiceType, PaymentMethod, PaymentStatus, ServiceCatalog, Tax
 from invoice_app.purchase_confirmation import send_purchase_confirmation
 from invoice_app.services import CheckPurchase, create_invoice, discount_percentage_for_code, invoice_amounts
-from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, PayPalOrderExpired
+from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, PayPalOrderExpired, get_order_capture
 
 from .serializer import CaptureOrderSerializer, CreateOrderSerializer, ResumeOrderSerializer
 
@@ -30,18 +30,6 @@ def get_invoice_issuer():
         raise ValidationError(
             'Configure the invoice issuer before accepting PayPal payments.')
     return business
-
-
-def get_order_capture(payment):
-    """Return the single capture or raise PayPalError for a malformed order."""
-    try:
-        units = payment['purchase_units']
-        captures = units[0]['payments']['captures']
-        if len(units) != 1 or len(captures) != 1 or not isinstance(captures[0], dict):
-            raise PayPalError()
-        return captures[0]
-    except (IndexError, KeyError, TypeError) as exc:
-        raise PayPalError() from exc
 
 
 def verify_payment(payment, invoice):

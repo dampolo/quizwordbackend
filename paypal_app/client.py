@@ -1,5 +1,6 @@
 import json
 import logging
+from uuid import NAMESPACE_URL, uuid5
 
 import requests
 from django.conf import settings
@@ -17,6 +18,18 @@ class PayPalError(APIException):
 
 class PayPalOrderExpired(PayPalError):
     pass
+
+
+def get_order_capture(payment):
+    """Return the single capture or raise PayPalError for a malformed order."""
+    try:
+        units = payment['purchase_units']
+        captures = units[0]['payments']['captures']
+        if len(units) != 1 or len(captures) != 1 or not isinstance(captures[0], dict):
+            raise PayPalError()
+        return captures[0]
+    except (IndexError, KeyError, TypeError) as exc:
+        raise PayPalError() from exc
 
 
 class PayPalClient:
@@ -117,3 +130,13 @@ class PayPalClient:
     def get_capture(self, capture_id):
         """Fetch a capture and its association with the original order."""
         return self._request('GET', f'/v2/payments/captures/{capture_id}', headers=self.headers)
+
+
+    def refund_capture(self, capture_id):
+        """Request a full refund using the same PayPal request ID on retries."""
+        request_id = str(uuid5(NAMESPACE_URL, f'quizword/paypal/full-refund/{capture_id}'))
+        return self._request(
+            'POST', f'/v2/payments/captures/{capture_id}/refund',
+            headers={**self.headers, 'PayPal-Request-Id': request_id, 'Prefer': 'return=representation'},
+            json={},
+        )

@@ -1,3 +1,7 @@
+from pathlib import Path
+
+from django.contrib.staticfiles import finders
+from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.utils.http import content_disposition_header
@@ -14,7 +18,13 @@ def invoice_template_name(invoice):
 def render_invoice_pdf(invoice, *, base_url):
     from weasyprint import HTML
 
-    html = render_to_string(invoice_template_name(invoice), {"invoice": invoice})
+    # Webhook requests may arrive through a tunnel that only exposes the webhook route.
+    stylesheet_name = 'styles/style.css'
+    stylesheet_path = finders.find(stylesheet_name) or staticfiles_storage.path(stylesheet_name)
+    html = render_to_string(invoice_template_name(invoice), {
+        'invoice': invoice,
+        'stylesheet_url': Path(stylesheet_path).resolve(strict=True).as_uri(),
+    })
     return HTML(string=html, base_url=base_url).write_pdf()
 
 

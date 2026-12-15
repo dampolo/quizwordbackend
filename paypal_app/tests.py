@@ -2,17 +2,18 @@ import json
 from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APISimpleTestCase
 
 from django.http import Http404
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from auth_app.models import User
 from invoice_app.models import InvoiceType, PaymentMethod, PaymentStatus
+from paypal_app.api.refunds import request_invoice_refund
 from paypal_app.client import PayPalClient, PayPalOrderExpired
 
 
@@ -239,6 +240,51 @@ class ResumeOrderTests(APISimpleTestCase):
         self.assertEqual(self.invoice.paypal_order_id, 'REPLACEMENT19')
         self.assertEqual(self.invoice.invoice_status, PaymentStatus.PENDING)
         self.create_invoice.assert_not_called()
+
+
+@override_settings(PAYPAL_WEBHOOK_ID='WEBHOOK123')
+class PayPalRefundRequestTests(SimpleTestCase):
+    def setUp(self):
+        self.invoice = SimpleNamespace(
+            paypal_order_id='ORDER123', gross_amount=Decimal('5.00'), credit_notes=Mock(),
+        )
+        self.invoice.credit_notes.filter.return_value.exists.return_value = False
+        self.amount = {'value': '5.00', 'currency_code': 'EUR'}
+        self.capture = {'id': 'CAPTURE123', 'status': 'COMPLETED', 'amount': self.amount}
+        self.payments = {'captures': [self.capture]}
+        self.client = self.enterContext(patch('paypal_app.api.refunds.PayPalClient')).return_value
+        self.client.get_order.return_value = {
+            'id': 'ORDER123', 'status': 'COMPLETED', 'purchase_units': [{'payments': self.payments}],
+        }
+
+    def test_requests_full_refund_and_reuses_an_existing_pending_refund(self):
+        pending = {'id': 'REFUND123', 'status': 'PENDING', 'amount': self.amount}
+        self.client.refund_capture.return_value = pending
+        self.assertEqual(request_invoice_refund(self.invoice), 'processing')
+
+        self.payments['refunds'] = [pending]
+        self.assertEqual(request_invoice_refund(self.invoice), 'processing')
+        self.client.refund_capture.assert_called_once_with('CAPTURE123')
+
+    def test_does_not_refund_a_mismatched_or_partially_refunded_payment(self):
+        with patch.object(self.invoice, 'gross_amount', Decimal('6.00')):
+            self.assertEqual(request_invoice_refund(self.invoice), 'review')
+        self.capture['status'] = 'PARTIALLY_REFUNDED'
+        self.assertEqual(request_invoice_refund(self.invoice), 'review')
+        self.client.refund_capture.assert_not_called()
+
+    def test_uses_the_same_request_id_for_each_attempt_on_a_capture(self):
+        client = PayPalClient.__new__(PayPalClient)
+        client.headers = {'Authorization': 'Bearer test'}
+        with patch.object(client, '_request') as request:
+            client.refund_capture('CAPTURE123')
+            client.refund_capture('CAPTURE123')
+
+        first, retry = request.call_args_list
+        self.assertEqual(first, retry)
+        self.assertEqual(first.args, ('POST', '/v2/payments/captures/CAPTURE123/refund'))
+        self.assertEqual(first.kwargs['json'], {})
+        self.assertTrue(first.kwargs['headers']['PayPal-Request-Id'])
 
 
 @override_settings(PAYPAL_WEBHOOK_ID='WEBHOOK123')
