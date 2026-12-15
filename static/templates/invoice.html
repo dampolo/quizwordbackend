@@ -17,6 +17,7 @@
             <h1>{{ invoice.company_name }}</h1>
             <p>
               {{ invoice.company_street }} {{ invoice.company_street_number }}<br />{{ invoice.company_postcode }} {{ invoice.company_city }}
+              {% if invoice.company_country %}<br />{{ invoice.company_country }}{% endif %}
             </p>
           </div>
           {% comment %} <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" /> {% endcomment %}
@@ -39,6 +40,7 @@
             <strong>{{ invoice.user_customer_first_name }} {{ invoice.user_customer_last_name }}</strong><br />
             {{ invoice.user_customer_street }} {{ invoice.user_customer_street_number }}<br />
             {{ invoice.user_customer_postcode }} {{ invoice.user_customer_city }}
+            {% if invoice.user_customer_country %}<br />{{ invoice.user_customer_country }}{% endif %}
           </address>
         </div>
 
