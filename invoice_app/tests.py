@@ -166,11 +166,13 @@ class ContractWithdrawalTests(APISimpleTestCase):
             email='Kunde@example.com', invoice_number='#000123', created_at=timezone.now(),
         )
         with (
+            patch.object(Invoice.objects, 'filter') as filter_invoices,
             patch.object(ContractWithdrawal.objects, 'filter') as filter_withdrawals,
             patch.object(ContractWithdrawal.objects, 'get_or_create') as create,
-            patch('invoice_app.api.withdrawals.send_withdrawal_confirmation', return_value=True) as send,
-            patch('invoice_app.api.withdrawals.request_invoice_refund') as refund,
+            patch('invoice_app.api.views.send_withdrawal_confirmation', return_value=True) as send,
+            patch('invoice_app.api.views.request_invoice_refund') as refund,
         ):
+            filter_invoices.return_value.exists.return_value = True
             filter_withdrawals.return_value.order_by.return_value.first.return_value = withdrawal
             response = self.client.post(
                 reverse('contract-withdrawal'),
@@ -181,6 +183,10 @@ class ContractWithdrawalTests(APISimpleTestCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertTrue(response.json()['already_received'])
+        filter_invoices.assert_called_with(
+            invoice_number='#000123', invoice_type=InvoiceType.INVOICE,
+            customer__email__iexact='KUNDE@example.com',
+        )
         filter_withdrawals.assert_called_once_with(email__iexact='kunde@example.com', invoice_number='#000123')
         create.assert_not_called()
         send.assert_called_once_with(withdrawal.pk)
@@ -197,8 +203,8 @@ class InvoiceWithdrawalTests(APISimpleTestCase):
             invoice_status=PaymentStatus.PAID,
         )
         self.url = reverse('invoice-withdrawal', args=[self.invoice.pk])
-        self.lookup = self.enterContext(patch('invoice_app.api.withdrawals.get_object_or_404', return_value=self.invoice))
-        self.refund = self.enterContext(patch('invoice_app.api.withdrawals.request_invoice_refund', return_value='processing'))
+        self.lookup = self.enterContext(patch('invoice_app.api.views.get_object_or_404', return_value=self.invoice))
+        self.refund = self.enterContext(patch('invoice_app.api.views.request_invoice_refund', return_value='processing'))
         self.data = {'first_name': 'Erika', 'last_name': 'Muster'}
 
     def test_requires_an_authenticated_customer(self):
@@ -231,7 +237,7 @@ class InvoiceWithdrawalTests(APISimpleTestCase):
         withdrawal = ContractWithdrawal(pk=12, created_at=timezone.now())
         with (
             patch.object(ContractWithdrawal.objects, 'filter') as lookup,
-            patch('invoice_app.api.withdrawals.send_withdrawal_confirmation', return_value=True),
+            patch('invoice_app.api.views.send_withdrawal_confirmation', return_value=True),
         ):
             lookup.return_value.order_by.return_value.first.return_value = withdrawal
             response = self.client.post(self.url, self.data, format='json', secure=True)
@@ -247,7 +253,7 @@ class InvoiceWithdrawalTests(APISimpleTestCase):
         with (
             patch.object(ContractWithdrawal.objects, 'filter') as lookup,
             patch.object(ContractWithdrawal.objects, 'get_or_create', return_value=(withdrawal, True)) as create,
-            patch('invoice_app.api.withdrawals.send_withdrawal_confirmation', return_value=True),
+            patch('invoice_app.api.views.send_withdrawal_confirmation', return_value=True),
         ):
             lookup.return_value.order_by.return_value.first.side_effect = [None, withdrawal]
             response = self.client.post(

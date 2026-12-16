@@ -2,7 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from auth_app.models import User
-from invoice_app.models import AboChoice, Invoice, ServiceCatalog, Tax, DiscountCode
+from invoice_app.models import AboChoice, Invoice, InvoiceType, ServiceCatalog, Tax, DiscountCode
 from invoice_app.services import create_invoice, discount_percentage_for_code, invoice_amounts_for_plan
 
 
@@ -193,3 +193,35 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         if obj.expires_at and obj.expires_at < timezone.now():
             return False
         return True
+
+
+class WithdrawalNamesSerializer(serializers.Serializer):
+    first_name = serializers.RegexField(r"\A[^\r\n]+\Z", max_length=150)
+    last_name = serializers.RegexField(r"\A[^\r\n]+\Z", max_length=150)
+
+
+class ContractWithdrawalSerializer(WithdrawalNamesSerializer):
+    email = serializers.EmailField(max_length=150)
+    invoice_number = serializers.RegexField(r"\A[^\r\n]+\Z", max_length=50)
+
+    def validate_invoice_number(self, value):
+        if not Invoice.objects.filter(
+            invoice_number=value,
+            invoice_type=InvoiceType.INVOICE,
+        ).exists():
+            raise serializers.ValidationError(
+                "Die angegebene Rechnungsnummer wurde nicht gefunden."
+            )
+        return value
+
+
+    def validate(self, attrs):
+        if not Invoice.objects.filter(
+            invoice_number=attrs["invoice_number"],
+            invoice_type=InvoiceType.INVOICE,
+            customer__email__iexact=attrs["email"],
+        ).exists():
+            raise serializers.ValidationError({
+                "invoice_number": "Für diese Angaben wurde keine Rechnung gefunden."
+            })
+        return attrs
