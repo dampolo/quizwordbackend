@@ -214,14 +214,23 @@ class ContractWithdrawalSerializer(WithdrawalNamesSerializer):
             )
         return value
 
-
     def validate(self, attrs):
-        if not Invoice.objects.filter(
+        invoice = Invoice.objects.filter(
             invoice_number=attrs["invoice_number"],
             invoice_type=InvoiceType.INVOICE,
             customer__email__iexact=attrs["email"],
-        ).exists():
+        ).first()
+
+        if invoice is not None:
             raise serializers.ValidationError({
                 "invoice_number": "Für diese Angaben wurde keine Rechnung gefunden."
             })
+
+        deadline = invoice.withdrawal_deadline_at
+
+        if deadline is not None and timezone.now() >= deadline:
+            raise serializers.ValidationError({
+                "invoice_number": "Die gespeicherte Frist für diese Rechnung ist abgelaufen."
+            })
+
         return attrs
