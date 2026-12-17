@@ -73,7 +73,7 @@ def finalize_invoice_payment(invoice, payment, *, base_url):
 
     # Set the deadline once, using the invoice draft's original creation time.
     if invoice.withdrawal_deadline_at is None:
-        invoice.withdrawal_deadline_at = invoice.created_at + timedelta(seconds=30)
+        invoice.withdrawal_deadline_at = invoice.created_at + timedelta(days=14)
 
     invoice.save(update_fields=[
         'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'withdrawal_deadline_at', 'updated_at',
