@@ -252,6 +252,23 @@ class InvoiceWithdrawalTests(APISimpleTestCase):
         self.lookup.assert_not_called()
         self.refund.assert_not_called()
 
+
+    def test_returns_the_error_code_for_an_expired_withdrawal(self):
+        self.client.force_authenticate(user=self.customer)
+        self.invoice.withdrawal_deadline_at = timezone.now() - timedelta(seconds=1)
+
+        with patch('invoice_app.api.views.record_withdrawal') as record:
+            response = self.client.post(self.url, self.data, format='json', secure=True)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json(), {
+            'invoice_number': ['Die gespeicherte Frist für diese Rechnung ist abgelaufen.'],
+            'code': ['withdrawal_deadline_expired'],
+        })
+        record.assert_not_called()
+        self.refund.assert_not_called()
+
+
     @override_settings(PAYPAL_AUTO_REFUND=False)
     def test_records_the_withdrawal_when_automatic_refunds_are_disabled(self):
         self.client.force_authenticate(user=self.customer)

@@ -29,6 +29,7 @@ from paypal_app.client import PayPalError
 from .serializer import (
     ContractWithdrawalSerializer, DiscountCodeSerializer, InvoiceAmountsSerializer,
     InvoiceSerializer, ServiceCatalogSerializer, TaxSerializer, WithdrawalNamesSerializer,
+    validate_withdrawal_deadline,
 )
 from django.utils.translation import gettext_lazy as _
 
@@ -272,6 +273,7 @@ class InvoiceWithdrawalView(APIView):
             Invoice, pk=invoice_id, customer=request.user, invoice_type=InvoiceType.INVOICE,
             invoice_status=PaymentStatus.PAID,
         )
+        validate_withdrawal_deadline(invoice)
         return record_withdrawal({
             **serializer.validated_data,
             "email": request.user.email,

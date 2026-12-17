@@ -196,6 +196,17 @@ class DiscountCodeSerializer(serializers.ModelSerializer):
         return True
 
 
+def validate_withdrawal_deadline(invoice):
+    deadline = invoice.withdrawal_deadline_at
+    if deadline is not None and timezone.now() >= deadline:
+        raise serializers.ValidationError({
+            "invoice_number": [
+                "Die gespeicherte Frist für diese Rechnung ist abgelaufen."
+            ],
+            "code": ["withdrawal_deadline_expired"],
+        })
+
+
 class WithdrawalNamesSerializer(serializers.Serializer):
     first_name = serializers.RegexField(r"\A[^\r\n]+\Z", max_length=150)
     last_name = serializers.RegexField(r"\A[^\r\n]+\Z", max_length=150)
@@ -227,14 +238,5 @@ class ContractWithdrawalSerializer(WithdrawalNamesSerializer):
                 "invoice_number": "Für diese Angaben wurde keine Rechnung gefunden."
             })
 
-        deadline = invoice.withdrawal_deadline_at
-
-        if deadline is not None and timezone.now() >= deadline:
-            raise serializers.ValidationError({
-                "invoice_number": [
-                    "Die gespeicherte Frist für diese Rechnung ist abgelaufen."
-                ],
-                "code": ["withdrawal_deadline_expired"],
-            })
-
+        validate_withdrawal_deadline(invoice)
         return attrs
