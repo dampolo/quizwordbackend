@@ -1,6 +1,6 @@
 from decimal import Decimal, InvalidOperation
 from uuid import NAMESPACE_URL, uuid5
-
+from datetime import timedelta
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -20,6 +20,8 @@ from paypal_app.client import PAYPAL_CURRENCY, PayPalClient, PayPalError, PayPal
 from .serializer import CaptureOrderSerializer, CreateOrderSerializer, ResumeOrderSerializer
 
 # Return the configured business user after checking that company details exist.
+
+
 def get_invoice_issuer():
     business = User.objects.filter(
         role=User.ProfileType.BUSINESS,
@@ -66,8 +68,13 @@ def finalize_invoice_payment(invoice, payment, *, base_url):
         invoice.due_date = issued_at
     invoice.paid_at = issued_at
     invoice.is_finalized = True
+
+    # Set the deadline once, using the invoice draft's original creation time.
+    if invoice.withdrawal_deadline_at is None:
+        invoice.withdrawal_deadline_at = invoice.created_at + timedelta(days=14)
+
     invoice.save(update_fields=[
-        'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'updated_at',
+        'invoice_status', 'issue_date', 'due_date', 'paid_at', 'is_finalized', 'withdrawal_deadline_at', 'updated_at',
     ])
     transaction.on_commit(
         lambda: send_purchase_confirmation(invoice, base_url=base_url),
@@ -156,6 +163,8 @@ class CreateOrderView(APIView):
         return Response({'orderID': order_id, 'invoice_number': invoice.invoice_number})
 
 # Complete checkout after buyer approval by capturing or verifying the PayPal payment.
+
+
 class CaptureOrderView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -183,18 +192,21 @@ class CaptureOrderView(APIView):
         try:
             payment = client.get_order(order_id)
             if payment.get('id') == order_id and payment.get('status') == 'APPROVED':
-                conflict = CheckPurchase.check_purchase(request.user, invoice.abo_choice)
+                conflict = CheckPurchase.check_purchase(
+                    request.user, invoice.abo_choice)
                 if conflict is not None:
                     return conflict
                 payment = client.capture_order(order_id)
         except PayPalOrderExpired:
-            conflict = CheckPurchase.check_purchase(request.user, invoice.abo_choice)
+            conflict = CheckPurchase.check_purchase(
+                request.user, invoice.abo_choice)
             if conflict is not None:
                 return conflict
             replacement_id = create_replacement_order(client, invoice)
             return Response({'status': 'approval_required', 'orderID': replacement_id})
 
-        finalize_invoice_payment(invoice, payment, base_url=request.build_absolute_uri('/'))
+        finalize_invoice_payment(
+            invoice, payment, base_url=request.build_absolute_uri('/'))
         return Response({'status': 'success', 'invoice_number': invoice.invoice_number})
 
 
@@ -240,10 +252,12 @@ class ResumeOrderView(APIView):
             if order_status == 'COMPLETED':
                 capture_status = get_order_capture(order).get('status')
                 if capture_status == 'COMPLETED':
-                    finalize_invoice_payment(invoice, order, base_url=request.build_absolute_uri('/'))
+                    finalize_invoice_payment(
+                        invoice, order, base_url=request.build_absolute_uri('/'))
                     return Response({'status': 'paid', 'invoice_number': invoice.invoice_number})
 
-        conflict = CheckPurchase.check_purchase(request.user, invoice.abo_choice)
+        conflict = CheckPurchase.check_purchase(
+            request.user, invoice.abo_choice)
         if conflict is not None:
             return conflict
         if order_status == 'APPROVED':
@@ -251,7 +265,8 @@ class ResumeOrderView(APIView):
         if order_status in ('CREATED', 'PAYER_ACTION_REQUIRED'):
             return Response({**checkout, 'status': 'approval_required', 'orderID': order_id})
         if order_id and order_status != 'VOIDED' and capture_status not in ('DECLINED', 'FAILED'):
-            raise ValidationError('The current PayPal payment cannot be retried yet.')
+            raise ValidationError(
+                'The current PayPal payment cannot be retried yet.')
 
         order_id = create_replacement_order(client, invoice)
         return Response({**checkout, 'status': 'approval_required', 'orderID': order_id})
