@@ -32,6 +32,7 @@ from .serializer import (ChangeEmailSerializer,
                          CustomTokenObtainPairSerializer,
                          RegistrationSerializer)
 
+from invoice_app.models import Invoice
 
 class RegistrationView(APIView):
     permission_classes = [AllowAny]
@@ -171,6 +172,7 @@ class MeView(APIView):
                 email__iexact=request.user.email,
                 verified=True,
             ).exists(),
+            "paket": Invoice.objects.filter(customer=request.user).values_list("abo_choice", flat=True).first()
         })
 
 
