@@ -135,6 +135,8 @@ class Invoice(models.Model):
 
     paid_at = models.DateTimeField(null=True, blank=True)
 
+    withdrawal_deadline_at = models.DateTimeField(null=True, blank= True)
+
     is_finalized = models.BooleanField(default=False)
 
     # --- INVOICE TOTALS ---
