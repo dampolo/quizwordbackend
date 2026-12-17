@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from django.core import mail
@@ -173,6 +173,7 @@ class ContractWithdrawalTests(APISimpleTestCase):
             patch('invoice_app.api.views.request_invoice_refund') as refund,
         ):
             filter_invoices.return_value.exists.return_value = True
+            filter_invoices.return_value.first.return_value = Invoice()
             filter_withdrawals.return_value.order_by.return_value.first.return_value = withdrawal
             response = self.client.post(
                 reverse('contract-withdrawal'),
@@ -191,6 +192,26 @@ class ContractWithdrawalTests(APISimpleTestCase):
         create.assert_not_called()
         send.assert_called_once_with(withdrawal.pk)
         refund.assert_not_called()
+
+
+    def test_returns_the_error_code_for_an_expired_withdrawal(self):
+        invoice = Invoice(withdrawal_deadline_at=timezone.now() - timedelta(seconds=1))
+        with (
+            patch.object(Invoice.objects, 'filter') as filter_invoices,
+            patch('invoice_app.api.views.record_withdrawal') as record,
+        ):
+            filter_invoices.return_value.exists.return_value = True
+            filter_invoices.return_value.first.return_value = invoice
+            response = self.client.post(
+                reverse('contract-withdrawal'),
+                {'first_name': 'Erika', 'last_name': 'Muster', 'email': 'kunde@example.com',
+                 'invoice_number': '#000123'},
+                format='json', secure=True,
+            )
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(response.json()['code'], ['withdrawal_deadline_expired'])
+        record.assert_not_called()
 
 
 @override_settings(PAYPAL_AUTO_REFUND=True)

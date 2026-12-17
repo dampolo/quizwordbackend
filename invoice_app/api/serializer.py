@@ -72,7 +72,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
 
             # system fields
             'created_at', 'updated_at', 'is_finalized',
-            'issue_date', 'due_date', 'paid_at',
+            'issue_date', 'due_date', 'paid_at', 'withdrawal_deadline_at',
 
             'payment_method',
             'abo_choice',
@@ -91,6 +91,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'updated_at',
             'paid_at',
             'issue_date',
+            'withdrawal_deadline_at',
             'is_finalized',
 
             # Customer snapshot
@@ -221,7 +222,7 @@ class ContractWithdrawalSerializer(WithdrawalNamesSerializer):
             customer__email__iexact=attrs["email"],
         ).first()
 
-        if invoice is not None:
+        if invoice is None:
             raise serializers.ValidationError({
                 "invoice_number": "Für diese Angaben wurde keine Rechnung gefunden."
             })
@@ -230,7 +231,10 @@ class ContractWithdrawalSerializer(WithdrawalNamesSerializer):
 
         if deadline is not None and timezone.now() >= deadline:
             raise serializers.ValidationError({
-                "invoice_number": "Die gespeicherte Frist für diese Rechnung ist abgelaufen."
+                "invoice_number": [
+                    "Die gespeicherte Frist für diese Rechnung ist abgelaufen."
+                ],
+                "code": ["withdrawal_deadline_expired"],
             })
 
         return attrs
