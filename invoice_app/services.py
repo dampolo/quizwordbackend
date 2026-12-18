@@ -142,19 +142,14 @@ class GetActivePackages:
 
         return active_packages
 
-# This method check if the customer already bought a curse
-# The customer can only once buy a curse.
+
+# Block duplicate purchases and Premium purchases covered by active Pro.
 class CheckPurchase:
     @staticmethod
     def check_purchase(customer, abo_choice):
+        active_packages = GetActivePackages.get_active_packages(customer)
 
-        purchase = Invoice.objects.filter(
-            customer=customer,
-            abo_choice=abo_choice,
-            invoice_status=PaymentStatus.PAID,
-        )
-
-        if purchase:
+        if abo_choice in active_packages:
             return Response(
                 {
                     'code': 'already_purchased',
@@ -163,18 +158,11 @@ class CheckPurchase:
                 status=status.HTTP_409_CONFLICT
             )
 
-        if abo_choice == AboChoice.PREMIUM:
-            has_paid_pro = Invoice.objects.filter(
-                customer=customer,
-                abo_choice=AboChoice.PRO,
-                invoice_status=PaymentStatus.PAID,
-            ).exists()
-
-            if has_paid_pro:
-                return Response(
-                    {
-                        "code": "premium_blocked_by_pro",
-                        "message": _("You already purchased Pro. You cannot purchase Premium"),
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
+        if abo_choice == AboChoice.PREMIUM and AboChoice.PRO in active_packages:
+            return Response(
+                {
+                    "code": "premium_blocked_by_pro",
+                    "message": _("You already purchased Pro. You cannot purchase Premium"),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
