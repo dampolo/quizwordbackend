@@ -8,6 +8,7 @@ from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.cache import cache
 from django.core.mail import EmailMessage
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -32,7 +33,8 @@ from .serializer import (ChangeEmailSerializer,
                          CustomTokenObtainPairSerializer,
                          RegistrationSerializer)
 
-from invoice_app.models import Invoice
+from invoice_app.models import AboChoice, Invoice, InvoiceType, PaymentStatus
+from invoice_app.services import GetActivePackages
 
 class RegistrationView(APIView):
     permission_classes = [AllowAny]
@@ -159,7 +161,12 @@ class CookieTokenRefreshView(TokenRefreshView):
 class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
+    # Return the user's profile and highest active package.
+    # Pro takes precedence over Premium. If neither package is active, paket is null.
     def get(self, request):
+
+        pakets = GetActivePackages.get_active_packages(request.user)
+
         return Response({
             'id': request.user.id,
             'username': request.user.username,
@@ -172,7 +179,7 @@ class MeView(APIView):
                 email__iexact=request.user.email,
                 verified=True,
             ).exists(),
-            "paket": Invoice.objects.filter(customer=request.user).values_list("abo_choice", flat=True).first()
+            "pakets": pakets
         })
 
 

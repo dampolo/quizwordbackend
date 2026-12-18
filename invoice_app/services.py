@@ -1,6 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import status
@@ -8,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from company_app.models import Company
 from invoice_app.invoice_number import GenerateInvoiceNumber
-from invoice_app.models import DiscountCode, Invoice, PaymentStatus, ServiceCatalog, Tax, AboChoice
+from invoice_app.models import AboChoice, DiscountCode, Invoice, InvoiceType, PaymentStatus, ServiceCatalog, Tax
 
 
 def invoice_amounts(gross_amount, tax_percentage, *, discount_percentage=Decimal('0.00')):
@@ -112,6 +113,34 @@ def create_invoice(*, business, customer, issue_immediately=True, **validated_da
     )
 
     return invoice
+
+class GetActivePackages:
+    @staticmethod
+    def get_active_packages(customer):
+        refunded_credit_notes = Invoice.objects.filter(
+            related_invoice_id=OuterRef("pk"),
+            invoice_type=InvoiceType.CREDIT_NOTE,
+            invoice_status=PaymentStatus.REFUNDED,
+        )
+
+        paid_invoices = Invoice.objects.filter(
+            customer=customer,
+            invoice_type=InvoiceType.INVOICE,
+            invoice_status=PaymentStatus.PAID,
+        )
+
+        active_packages = set(
+            paid_invoices.filter(~Exists(refunded_credit_notes))
+            .values_list("abo_choice", flat=True)
+        )
+
+        if not active_packages and paid_invoices.filter(
+            Exists(refunded_credit_notes),
+            abo_choice=AboChoice.PRO,
+        ).exists():
+            active_packages.add(AboChoice.PREMIUM.value)
+
+        return active_packages
 
 # This method check if the customer already bought a curse
 # The customer can only once buy a curse.
