@@ -165,7 +165,7 @@ class MeView(APIView):
     # Pro takes precedence over Premium. If neither package is active, paket is null.
     def get(self, request):
 
-        pakets = GetActivePackages.get_active_packages(request.user)
+        packets = GetActivePackages.get_active_packages(request.user)
 
         return Response({
             'id': request.user.id,
@@ -179,7 +179,7 @@ class MeView(APIView):
                 email__iexact=request.user.email,
                 verified=True,
             ).exists(),
-            "pakets": pakets
+            "packets": packets
         })
 
 

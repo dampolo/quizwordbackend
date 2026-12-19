@@ -9,7 +9,7 @@ from auth_app.validators import CustomPasswordValidator, UsernameValidator
 from invoice_app.services import GetActivePackages
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
-    pakets=serializers.SerializerMethodField()
+    packets=serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -32,7 +32,7 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             'is_superuser',
             'is_active',
             'created_at',
-            'pakets'
+            'packets'
         ]
 
         read_only_fields = ['id', 'customer_number',
@@ -145,7 +145,7 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
 
         return value
     
-    def get_pakets(self, obj):
+    def get_packets(self, obj):
         return GetActivePackages.get_active_packages(obj)
 
 
