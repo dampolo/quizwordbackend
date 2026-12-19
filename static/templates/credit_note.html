@@ -1,6 +1,5 @@
 {% load static %}
 
-
 <!DOCTYPE html>
 <html lang="de">
   <head>
@@ -17,15 +16,25 @@
             <h1>{{ invoice.company_name }}</h1>
             <p>
               {{ invoice.company_street }} {{ invoice.company_street_number }}<br />{{ invoice.company_postcode }} {{ invoice.company_city }}
+              {% if invoice.company_country %}
+                <br />{{ invoice.company_country }}
+              {% endif %}
             </p>
           </div>
           {% comment %} <img class="logo" src="{{ invoice.company_logo.url }}" alt="logo" /> {% endcomment %}
           <div class="invoice-info">
             <h2>GUTSCHRIFT</h2>
             <p>Gutschrift Nr.: {{ invoice.invoice_number }}</p>
-            <p>Zur Rechnung {{ invoice.related_invoice.invoice_number }}</p>
+            {% if invoice.related_invoice.invoice_number %}
+              <p>Zur Rechnung {{ invoice.related_invoice.invoice_number }}</p>
+            {% endif %}
             <p>Kundennr.: {{ invoice.user_customer_number }}</p>
-            <p>Ausstellungsdatum: {{ invoice.issue_date|date:"d.m.Y" }}</p>
+            {% if invoice.issue_date %}
+              <p>Ausstellungsdatum: {{ invoice.issue_date|date:'d.m.Y' }}</p>
+            {% endif %}
+            {% if invoice.related_invoice.paid_at %}
+              <p>Leistungsdatum: {{ invoice.related_invoice.paid_at|date:'d.m.Y' }}</p>
+            {% endif %}
           </div>
         </header>
 
@@ -35,6 +44,9 @@
             <strong>{{ invoice.user_customer_first_name }} {{ invoice.user_customer_last_name }}</strong><br />
             {{ invoice.user_customer_street }} {{ invoice.user_customer_street_number }}<br />
             {{ invoice.user_customer_postcode }} {{ invoice.user_customer_city }}
+            {% if invoice.user_customer_country %}
+              <br />{{ invoice.user_customer_country }}
+            {% endif %}
           </address>
         </div>
 
@@ -47,7 +59,7 @@
           </thead>
           <tbody>
             <tr>
-              <td>{{ invoice.get_abo_choice_display }}</td>
+              <td>Zugang zur Quiz Word Online-Sprachlernplattform, Paket {{ invoice.get_abo_choice_display }}</td>
               <td>{{ invoice.gross_amount }} €</td>
             </tr>
           </tbody>
@@ -55,33 +67,36 @@
 
         <div class="totals">
           <p>
-            <span>Paketprise:</span> <span>{{ invoice.base_net_amount }} €</span>
+            <span>Nettoentgelt{% if invoice.discount_amount %} nach Rabatt{% endif %}:</span>
+            <span>{{ invoice.net_amount }} €</span>
           </p>
           <p>
             <span>MwSt. ({{ invoice.tax_percentage }} %):</span> <span>{{ invoice.tax_amount }} €</span>
           </p>
-          <p>
-            <span>Rabat({{ invoice.discount_percentage }})</span> <span>{{ invoice.discount_amount }} €</span>
-          </p>
           <h3><span>Gesamt:</span> <span>{{ invoice.gross_amount }} €</span></h3>
+          {% if invoice.discount_amount %}
+            <p>
+              <span>Paketpreis netto vor Rabatt:</span> <span>{{ invoice.base_net_amount }} €</span>
+            </p>
+            <p>
+              <span>Bruttorabatt ({{ invoice.discount_percentage }} %):</span> <span>{{ invoice.discount_amount }} €</span>
+            </p>
+          {% endif %}
         </div>
 
         <footer>
-          {% if invoice.invoice_status == "refunded" %}
-          <p class="footer-p">Der Rechnungsbetrag wurde über PayPal zurückerstattet.</p>
-          {% elif invoice.invoice_status == "paid" %}
-          <p class="footer-p">Der Rechnungsbetrag wurde bereits bezahlt.</p>
-          {% else %}
-          <p class="footer-p">
-            Bitte überweisen Sie den Gesamtbetrag innerhalb von 14 Tagen nach Erhalt dieser Rechnung. Zahlungen können per Banküberweisung oder in Kryptowährung erfolgen. 
-          </p>
+          {% if invoice.invoice_status == 'refunded' %}
+            {% if invoice.payment_method == 'paypal' %}
+              <p class="footer-p">Der Rechnungsbetrag wurde über PayPal zurückerstattet.</p>
+            {% else %}
+              <p class="footer-p">Der Rechnungsbetrag wurde zurückerstattet.</p>
+            {% endif %}
           {% endif %}
           <p class="footer-p">
-            Bei Fragen zu dieser Rechnung kontaktieren Sie uns bitte unter:
-            <span>
-              {{ invoice.company_email }}
-            </span>
+            Bei Fragen zu dieser Gutschrift kontaktieren Sie uns bitte unter:
+            <span>{{ invoice.company_email }}</span>
           </p>
+          <p>Inhaber: {{ invoice.company_first_name }} {{ invoice.company_last_name }}, {{ invoice.company_street }} {{ invoice.company_street_number }}, {{ invoice.company_postcode }} {{ invoice.company_city }}</p>
           <span>BLZ: {{ invoice.company_swift_code }}</span>
           <span>Bankverbindung: {{ invoice.company_bank_account }}, USt-Idnr: {{ invoice.company_tax_number }}</span>
         </footer>
