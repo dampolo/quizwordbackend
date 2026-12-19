@@ -6,9 +6,10 @@ from rest_framework import serializers
 
 from auth_app.models import User
 from auth_app.validators import CustomPasswordValidator, UsernameValidator
-
+from invoice_app.services import GetActivePackages
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
+    pakets=serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -30,7 +31,8 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             'has_subscription',
             'is_superuser',
             'is_active',
-            'created_at'
+            'created_at',
+            'pakets'
         ]
 
         read_only_fields = ['id', 'customer_number',
@@ -142,6 +144,10 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             )
 
         return value
+    
+    def get_pakets(self, obj):
+        return GetActivePackages.get_active_packages(obj)
+
 
     def update(self, instance, validated_data):
         image_was_provided = "image" in validated_data
