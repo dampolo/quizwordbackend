@@ -134,12 +134,6 @@ class GetActivePackages:
             .values_list("abo_choice", flat=True)
         )
 
-        if not active_packages and paid_invoices.filter(
-            Exists(refunded_credit_notes),
-            abo_choice=AboChoice.PRO,
-        ).exists():
-            active_packages.add(AboChoice.PREMIUM.value)
-
         return active_packages
 
 
