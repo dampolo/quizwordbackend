@@ -22,6 +22,36 @@ class AboChoice(models.TextChoices):
     PRO = "pro", _("Pro")
 
 
+class Subscription(models.Model):
+    class Status(models.TextChoices):
+        APPROVAL_PENDING = "APPROVAL_PENDING", _("Approval pending")
+        APPROVED = "APPROVED", _("Approved")
+        ACTIVE = "ACTIVE", _("Active")
+        SUSPENDED = "SUSPENDED", _("Suspended")
+        CANCELLED = "CANCELLED", _("Cancelled")
+        EXPIRED = "EXPIRED", _("Expired")
+
+    customer = models.ForeignKey(
+        User,
+        related_name="subscriptions",
+        on_delete=models.PROTECT,
+        limit_choices_to={"role": User.ProfileType.CUSTOMER},
+    )
+    abo_choice = models.CharField(max_length=20, choices=AboChoice.choices)
+    paypal_subscription_id = models.CharField(max_length=64, unique=True)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.APPROVAL_PENDING,
+    )
+    paid_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.get_abo_choice_display()} ({self.paypal_subscription_id})"
+
+
 class TextSnippet(models.Model):
     key = models.CharField(max_length=100, unique=True)
     text = models.TextField(blank=True)
