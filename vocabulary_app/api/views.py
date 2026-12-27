@@ -152,7 +152,7 @@ class VocabularyWordViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return VocabularyWord.objects.filter(
             concept__user=self.request.user
-        )
+        ).order_by("-created_at")
 
 
 class VocabularyConceptViewSet(viewsets.ModelViewSet):
