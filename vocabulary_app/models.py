@@ -119,7 +119,7 @@ class VocabularyWord(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["id"]
+        ordering = ["created_at"]
         constraints = [
             models.UniqueConstraint(
                 fields=["concept", "language"],
