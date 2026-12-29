@@ -4,13 +4,38 @@ from unittest.mock import patch
 from allauth.account.signals import user_logged_in
 from django.core.exceptions import ValidationError
 from django.http import HttpResponseRedirect
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import resolve, reverse
 from rest_framework.test import APIRequestFactory, force_authenticate
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from auth_app.api.google_login import GoogleTokenLoginView
 from auth_app.api.views import MeView
 from auth_app.models import User
+
+
+class GoogleSessionRefreshTests(SimpleTestCase):
+    def test_vocabulary_writes_request_token_refresh_when_access_cookie_expires(self):
+        factory = APIRequestFactory(enforce_csrf_checks=True)
+        endpoints = (
+            (factory.post, reverse("concepts-list")),
+            (factory.patch, reverse("concepts-detail", args=[1])),
+        )
+
+        for build_request, path in endpoints:
+            route = resolve(path)
+            for refresh_cookie in ("", "refresh_token=google-refresh"):
+                with self.subTest(path=path, has_refresh_cookie=bool(refresh_cookie)):
+                    request = build_request(path, HTTP_COOKIE=refresh_cookie)
+                    request.user = User(pk=123, is_active=True)
+
+                    response = route.func(request, **route.kwargs)
+
+                    if refresh_cookie:
+                        self.assertEqual(response.status_code, 401)
+                    else:
+                        self.assertEqual(response.status_code, 403)
+                        self.assertIn("CSRF Failed", response.data["detail"])
 
 
 class SocialLoginTests(TestCase):
