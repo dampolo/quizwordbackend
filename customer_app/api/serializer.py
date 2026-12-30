@@ -9,6 +9,7 @@ from auth_app.validators import CustomPasswordValidator, UsernameValidator
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
+    auth_provider = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -28,6 +29,7 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             'phone',
             'has_subscription',
             'is_superuser',
+            'auth_provider',
             'is_active',
             'created_at'
         ]
@@ -35,6 +37,13 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'customer_number',
                             'email', 'is_active', 'created_at', 'is_superuser']
 
+    def get_auth_provider(self, obj):
+        request = self.context.get('request')
+        if request is None or request.auth is None:
+            return None
+        
+        return request.auth.get('auth_provider')
+    
     def validate_first_name(self, value):
         if not value:
             return value
