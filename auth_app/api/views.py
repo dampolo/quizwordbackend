@@ -5,6 +5,7 @@ from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
+from django.contrib.messages.storage.cookie import CookieStorage
 from django.core.cache import cache
 from django.core.mail import EmailMessage
 from django.db import transaction
@@ -187,11 +188,31 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        # This method logout remove sessionid as well
         logout(request)
+        # CSRF middleware can queue a replacement for a malformed cookie.
+        request.META.pop('CSRF_COOKIE_NEEDS_UPDATE', None)
+
         response = Response({'message': 'Logged out'})
         response.delete_cookie('access_token', path='/')
         response.delete_cookie('refresh_token', path='/')
+        response.delete_cookie(
+            settings.SESSION_COOKIE_NAME,
+            path=settings.SESSION_COOKIE_PATH,
+            domain=settings.SESSION_COOKIE_DOMAIN,
+            samesite=settings.SESSION_COOKIE_SAMESITE,
+        )
+        response.delete_cookie(
+            settings.CSRF_COOKIE_NAME,
+            path=settings.CSRF_COOKIE_PATH,
+            domain=settings.CSRF_COOKIE_DOMAIN,
+            samesite=settings.CSRF_COOKIE_SAMESITE,
+        )
+        response.delete_cookie(
+            CookieStorage.cookie_name,
+            path='/',
+            domain=settings.SESSION_COOKIE_DOMAIN,
+            samesite=settings.SESSION_COOKIE_SAMESITE,
+        )
 
         return response
 

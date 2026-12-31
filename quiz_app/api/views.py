@@ -324,20 +324,26 @@ class RandomRepeadWords(APIView):
             concept_id__in=native_concept_ids,
         )
 
-        concept = VocabularyConcept.objects.filter(
+        concepts = VocabularyConcept.objects.filter(
             id__in=target_words.values_list("concept_id", flat=True)
         ).order_by("?")
 
         serializer = VocabularyConceptSerializer(
-            concept,
+            concepts,
             many=True,
             context={
                 "request": request,
                 "language": language_id,
             },
         )
+        cards = serializer.data
+        if not cards:
+            return Response(
+                {"detail": "Du hast bis jetzt keine Wörter erstellt."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
-        return Response(serializer.data)
+        return Response(cards)
 
 
 class MultipleChoiceQuizView(APIView):
