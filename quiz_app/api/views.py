@@ -183,7 +183,10 @@ class LastQuizView(APIView):
 
         if last_quiz is None:
             return Response(
-                {'detail': 'Du hast bis jetzt keine Quize erstellt.'},
+                {
+                    "code": "NO_QUIZ_ATTEMPT",
+                    "detail": "Du hast noch kein Quiz gespielt.",
+                },
                 status=status.HTTP_404_NOT_FOUND
             )
 
