@@ -259,7 +259,10 @@ class CreateRandomQuizView(APIView):
             language_id = int(language_id)
         except (TypeError, ValueError):
             return Response(
-                {"detail": "Bitte eine gültige Sprach-ID angeben."},
+                {
+                    "code": "INVALID_QUIZ_LANGUAGE",
+                    "detail": "Bitte eine gültige Sprach-ID angeben.",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -277,14 +280,19 @@ class CreateRandomQuizView(APIView):
             concept_id__in=native_concept_ids,
         )
 
+        required_count = 5
         concepts = VocabularyConcept.objects.filter(
             id__in=target_words.values_list("concept_id", flat=True)
-        ).order_by("?")[:5]
+        ).order_by("?")[:required_count]
 
         concept_ids = [concept.id for concept in concepts]
-        if len(concept_ids) < 5:
+        if len(concept_ids) < required_count:
             return Response(
-                {"detail": "Für dieses Sprachpaar werden mindestens 5 Konzepte benötigt."},
+                {
+                    "code": "NOT_ENOUGH_QUIZ_WORDS",
+                    "required_count": required_count,
+                    "detail": f"Für dieses Sprachpaar werden mindestens {required_count} Konzepte benötigt.",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
