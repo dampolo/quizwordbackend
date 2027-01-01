@@ -233,7 +233,10 @@ class RandomFlipcardQuizView(APIView):
 
         if quiz is None:
             return Response(
-                {"detail": "Du hast bis jetzt keine Quize erstellt."},
+                {
+                    "code": "NO_RANDOM_FLIPCARD_QUIZ",
+                    "detail": "Kein passendes Quiz gefunden.",
+                },
                 status=status.HTTP_404_NOT_FOUND,
             )
 
@@ -341,7 +344,10 @@ class RandomRepeadWords(APIView):
         cards = serializer.data
         if not cards:
             return Response(
-                {"detail": "Du hast bis jetzt keine Wörter erstellt."},
+                {
+                    "code": "NO_REPEAT_WORDS",
+                    "detail": "Keine Wörter zum Wiederholen vorhanden.",
+                },
                 status=status.HTTP_404_NOT_FOUND,
             )
 
