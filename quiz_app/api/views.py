@@ -203,7 +203,10 @@ class LastFlipcardQuizView(APIView):
 
         if quiz is None:
             return Response(
-                {"detail": "Du hast bis jetzt keine Quize erstellt."},
+                {
+                    "code": "NO_LAST_FLIPCARD_QUIZ",
+                    "detail": "Du hast noch kein Quiz erstellt.",
+                },
                 status=status.HTTP_404_NOT_FOUND,
             )
 
